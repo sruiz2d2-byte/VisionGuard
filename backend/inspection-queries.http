@@ -1,0 +1,84 @@
+# Prototipo local sin autenticación/autorización. No usar como API pública de producción.
+# No se necesitan claves de Supabase/OpenRouter en este archivo.
+@baseUrl = http://localhost:8080
+
+### Historial: page empieza en 0; size predeterminado 20, permitido 1..100.
+# Orden fijo: analyzedAt DESC, id DESC. El resumen no incluye la colección de defectos.
+# Ejecutar primero: guarda el UUID más reciente para las siguientes solicitudes.
+GET {{baseUrl}}/api/inspections
+Accept: application/json
+
+> {%
+    client.test("Historial disponible", function () { client.assert(response.status === 200); });
+    if (response.status === 200 && response.body.content.length > 0) {
+        client.global.set("latestInspectionId", response.body.content[0].inspectionId);
+    } else {
+        client.log("No hay inspecciones. Crea una con requests.http y repite este historial.");
+    }
+%}
+
+### Paginación explícita
+GET {{baseUrl}}/api/inspections?page=0&size=20
+Accept: application/json
+
+### Filtros combinados; boxId es coincidencia exacta (se quitan espacios externos).
+# Estados: NO_VISIBLE_DEFECTS, DEFECTS_DETECTED, NOT_EVALUABLE.
+# Gravedades: NONE, LOW, MEDIUM, HIGH, UNKNOWN.
+# Fechas ISO 8601 con hora y zona; límites inclusivos. Para un offset positivo codificar + como %2B.
+GET {{baseUrl}}/api/inspections?page=0&size=20&boxId=CAJA-001&preliminaryStatus=DEFECTS_DETECTED&estimatedSeverity=HIGH&from=2026-12-01T00:00:00Z&to=2026-12-31T23:59:59.999999Z
+Accept: application/json
+
+### Solo boxId (cada filtro es opcional)
+GET {{baseUrl}}/api/inspections?boxId=CAJA-001
+Accept: application/json
+
+### Solo estado
+GET {{baseUrl}}/api/inspections?preliminaryStatus=NOT_EVALUABLE
+Accept: application/json
+
+### Solo gravedad
+GET {{baseUrl}}/api/inspections?estimatedSeverity=LOW
+Accept: application/json
+
+### Solo límite inferior (también se admite solo to)
+GET {{baseUrl}}/api/inspections?from=2026-12-01T00:00:00Z
+Accept: application/json
+
+### Detalle: ejecutar el primer historial o sustituir {{latestInspectionId}} por un UUID existente.
+GET {{baseUrl}}/api/inspections/{{latestInspectionId}}
+Accept: application/json
+
+### Fotografía original: respuesta binaria JPG/PNG; 404 si no hay imagen.
+# La ruta se obtiene de PostgreSQL. No enviar una ruta de Storage desde el cliente.
+GET {{baseUrl}}/api/inspections/{{latestInspectionId}}/image
+Accept: image/jpeg, image/png, application/json
+
+### Estadísticas de todo el historial
+GET {{baseUrl}}/api/inspections/stats
+Accept: application/json
+
+### Estadísticas por intervalo inclusivo
+# defectivePercentage = 100 * DEFECTS_DETECTED / (NO_VISIBLE_DEFECTS + DEFECTS_DETECTED).
+# dailyEvolution agrupa en UTC y solo incluye días con registros.
+GET {{baseUrl}}/api/inspections/stats?from=2026-12-01T00:00:00Z&to=2026-12-31T23:59:59.999999Z
+Accept: application/json
+
+### UUID válido inexistente: 404
+GET {{baseUrl}}/api/inspections/00000000-0000-0000-0000-000000000000
+Accept: application/json
+
+### UUID inválido: 400
+GET {{baseUrl}}/api/inspections/not-a-uuid
+Accept: application/json
+
+### Paginación inválida: 400
+GET {{baseUrl}}/api/inspections?page=-1&size=101
+Accept: application/json
+
+### Estado inválido: 400
+GET {{baseUrl}}/api/inspections?preliminaryStatus=APPROVED
+Accept: application/json
+
+### Intervalo invertido: 400
+GET {{baseUrl}}/api/inspections/stats?from=2026-12-31T00:00:00Z&to=2026-12-01T00:00:00Z
+Accept: application/json

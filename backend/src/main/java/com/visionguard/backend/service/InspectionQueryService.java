@@ -1,0 +1,125 @@
+package com.visionguard.backend.service;
+
+import com.visionguard.backend.dto.*;
+import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
+import com.visionguard.backend.dto.AnalysisResult.Severity;
+import com.visionguard.backend.entity.InspectionEntity;
+import com.visionguard.backend.repository.DefectRepository;
+import com.visionguard.backend.repository.InspectionRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@Transactional(readOnly = true)
+public class InspectionQueryService {
+    private final InspectionRepository inspections;
+    private final DefectRepository defects;
+
+    public InspectionQueryService(InspectionRepository inspections, DefectRepository defects) {
+        this.inspections = inspections;
+        this.defects = defects;
+    }
+
+    public InspectionPageResponse history(int page, int size, String boxId, String status, String severity,
+                                           String from, String to) {
+        var filter = InspectionQueryParameters.history(page, size, boxId, status, severity, from, to);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "analyzedAt", "id"));
+        var result = inspections.findAll(specification(filter), pageable);
+        // No se accede a defects: la página solo requiere una consulta y, cuando procede, el COUNT.
+        var content = result.getContent().stream().map(i -> new InspectionSummary(i.getId(), i.getBoxId(),
+                i.getAnalyzedAt(), i.getPreliminaryStatus(), i.getEstimatedSeverity(), i.getImagePath(), i.getAiModel())).toList();
+        return new InspectionPageResponse(content, page, size, result.getTotalElements(), result.getTotalPages(),
+                result.isFirst(), result.isLast());
+    }
+
+    public InspectionDetail detail(UUID id) {
+        var inspection = inspections.findDetailById(id).orElseThrow(this::notFound);
+        var defectDtos = inspection.getDefects().stream().sorted(Comparator.comparing(d -> d.getId()))
+                .map(d -> new DefectDto(d.getType(), d.getEstimatedSeverity(), d.getApproximateLocation(), d.getDescription()))
+                .toList();
+        return new InspectionDetail(inspection.getId(), inspection.getBoxId(), inspection.getAnalyzedAt(),
+                inspection.getPreliminaryStatus(), defectDtos, inspection.getEstimatedSeverity(),
+                inspection.getDescription(), List.copyOf(inspection.getRecommendations()),
+                inspection.getImagePath(), inspection.getAiModel());
+    }
+
+    /** Devuelve un valor independiente de JPA antes de llamar a Storage. */
+    public String imagePath(UUID id) {
+        var inspection = inspections.findById(id).orElseThrow(this::notFound);
+        if (inspection.getImagePath() == null || inspection.getImagePath().isBlank()) {
+            throw new InspectionException(HttpStatus.NOT_FOUND, "IMAGE_NOT_FOUND",
+                    "La inspección no tiene una fotografía asociada.");
+        }
+        return inspection.getImagePath();
+    }
+
+    // Las tres agregaciones observan la misma instantánea sin bloquear la escritura de inspecciones.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public InspectionStatsResponse stats(String from, String to) {
+        var range = InspectionQueryParameters.dates(from, to);
+        var byStatus = new EnumMap<PreliminaryStatus, Long>(PreliminaryStatus.class);
+        var bySeverity = new EnumMap<Severity, Long>(Severity.class);
+        var byType = new EnumMap<DefectDto.Type, Long>(DefectDto.Type.class);
+        for (var status : PreliminaryStatus.values()) { byStatus.put(status, 0L); }
+        for (var severity : Severity.values()) { bySeverity.put(severity, 0L); }
+        for (var type : DefectDto.Type.values()) { byType.put(type, 0L); }
+        for (var count : inspections.countByStatusAndSeverity(range.from(), range.to())) {
+            byStatus.merge(PreliminaryStatus.valueOf(count.getPreliminaryStatus()), count.getTotal(), Long::sum);
+            bySeverity.merge(Severity.valueOf(count.getEstimatedSeverity()), count.getTotal(), Long::sum);
+        }
+        for (var count : defects.countByType(range.from(), range.to())) {
+            byType.put(DefectDto.Type.valueOf(count.getType()), count.getTotal());
+        }
+        long clean = byStatus.get(PreliminaryStatus.NO_VISIBLE_DEFECTS);
+        long damaged = byStatus.get(PreliminaryStatus.DEFECTS_DETECTED);
+        long unknown = byStatus.get(PreliminaryStatus.NOT_EVALUABLE);
+        long evaluable = clean + damaged;
+        var percentage = evaluable == 0 ? BigDecimal.ZERO.setScale(2)
+                : BigDecimal.valueOf(damaged).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(evaluable), 2, RoundingMode.HALF_UP);
+        var daily = inspections.countDaily(range.from(), range.to()).stream()
+                // ISO evita que un JDBC DATE sea reinterpretado con la zona horaria de la JVM.
+                .map(count -> new InspectionStatsResponse.DailyCount(LocalDate.parse(count.getDay()), count.getTotal())).toList();
+        return new InspectionStatsResponse(clean + damaged + unknown, clean, damaged, unknown,
+                byType.values().stream().mapToLong(Long::longValue).sum(), bySeverity, byType, percentage, daily);
+    }
+
+    private Specification<InspectionEntity> specification(InspectionQueryParameters.Filter filter) {
+        return (root, query, builder) -> {
+            var predicates = new ArrayList<Predicate>();
+            if (filter.boxId() != null) { predicates.add(builder.equal(root.get("boxId"), filter.boxId())); }
+            if (filter.preliminaryStatus() != null) {
+                predicates.add(builder.equal(root.get("preliminaryStatus"), filter.preliminaryStatus()));
+            }
+            if (filter.estimatedSeverity() != null) {
+                predicates.add(builder.equal(root.get("estimatedSeverity"), filter.estimatedSeverity()));
+            }
+            if (filter.dates().from() != null) {
+                predicates.add(builder.greaterThanOrEqualTo(root.get("analyzedAt"), filter.dates().from()));
+            }
+            if (filter.dates().to() != null) {
+                predicates.add(builder.lessThanOrEqualTo(root.get("analyzedAt"), filter.dates().to()));
+            }
+            return builder.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private InspectionException notFound() {
+        return new InspectionException(HttpStatus.NOT_FOUND, "INSPECTION_NOT_FOUND", "La inspección no existe.");
+    }
+}

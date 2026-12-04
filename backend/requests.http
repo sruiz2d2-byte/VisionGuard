@@ -1,0 +1,15 @@
+### Primera inspección de VisionGuard
+
+POST http://localhost:8080/api/inspections/analyze
+Content-Type: multipart/form-data; boundary=VisionGuardBoundary
+
+--VisionGuardBoundary
+Content-Disposition: form-data; name="boxId"
+
+CAJA-001
+--VisionGuardBoundary
+Content-Disposition: form-data; name="image"; filename="caja.jpg"
+Content-Type: image/jpeg
+
+< C:/Users/Lenovo/Desktop/caja.jpg
+--VisionGuardBoundary--

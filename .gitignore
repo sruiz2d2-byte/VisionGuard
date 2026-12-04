@@ -1,0 +1,34 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Java / Spring Boot
+target/
+*.class
+*.log
+
+# React / Node.js
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Credenciales y configuraciones privadas
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+http-client.private.env.json
+application-local.properties
+application-secrets.properties
+
+# Historial del cliente HTTP
+.http/
+httpRequests/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
