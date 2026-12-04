@@ -3,6 +3,8 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
 beforeEach(() => {
+  localStorage.clear()
+  document.documentElement.dataset.theme = 'light'
   // Cualquier solicitud no preparada falla: las pruebas nunca llegan al backend ni a OpenRouter.
   vi.stubGlobal(
     'fetch',

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAnalysis } from '../hooks/analysisContext'
+import { ThemeToggle } from '../components/ThemeToggle'
 
 const navigation = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -39,7 +40,7 @@ export function AppLayout() {
   useEffect(() => {
     document.title = `${current} · VisionGuard`
     main.current?.focus({ preventScroll: true })
-    window.scrollTo?.(0, 0)
+    window.scrollTo?.({ top: 0, left: 0, behavior: 'instant' })
   }, [location.pathname, current])
   useEffect(() => {
     if (!open) return
@@ -130,6 +131,7 @@ export function AppLayout() {
             <span>{current}</span>
           </div>
           <div className="topbar-right">
+            <ThemeToggle />
             {pending && (
               <Link className="analysis-indicator" to="/nueva-inspeccion">
                 <LoaderCircle size={16} className="spin" />

@@ -6,8 +6,12 @@ export const formatPercent = (value: number) =>
   `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(value)} %`
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat('es-MX', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   }).format(new Date(value))
 }
 export function formatUtcDay(value: string) {

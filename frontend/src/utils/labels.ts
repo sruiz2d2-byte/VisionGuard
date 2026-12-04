@@ -24,9 +24,9 @@ export const defectLabels: Record<DefectType, string> = {
   LABEL_ISSUE: 'Problema de etiqueta',
 }
 export const severityColors: Record<Severity, string> = {
-  NONE: '#16a34a',
-  LOW: '#2563eb',
-  MEDIUM: '#d97706',
-  HIGH: '#dc2626',
-  UNKNOWN: '#64748b',
+  NONE: 'var(--success)',
+  LOW: 'var(--primary)',
+  MEDIUM: 'var(--warning)',
+  HIGH: 'var(--danger)',
+  UNKNOWN: 'var(--text-muted)',
 }

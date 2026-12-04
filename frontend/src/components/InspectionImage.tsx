@@ -1,6 +1,7 @@
 import { ImageOff, RotateCcw } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { inspectionsApi } from '../services/api'
+import { PhotoModal } from './PhotoModal'
 
 export function InspectionImage({
   id,
@@ -15,6 +16,8 @@ export function InspectionImage({
 }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+  const close = useCallback(() => setExpanded(false), [])
   if (!available || failed)
     return (
       <div
@@ -54,13 +57,33 @@ export function InspectionImage({
       </div>
     )
   return (
-    <img
-      key={attempt}
-      src={inspectionsApi.imageUrl(id)}
-      alt={`Fotografía original de la caja ${boxId}`}
-      className={thumbnail ? 'thumbnail' : 'inspection-photo'}
-      loading={thumbnail ? 'lazy' : 'eager'}
-      onError={() => setFailed(true)}
-    />
+    <>
+      <button
+        type="button"
+        className={
+          thumbnail
+            ? 'photo-trigger thumbnail-trigger'
+            : 'photo-trigger original-trigger'
+        }
+        aria-label={`Ampliar fotografía de la caja ${boxId}`}
+        onClick={() => setExpanded(true)}
+      >
+        <img
+          key={attempt}
+          src={inspectionsApi.imageUrl(id)}
+          alt={`Fotografía original de la caja ${boxId}`}
+          className={thumbnail ? 'thumbnail' : 'inspection-photo'}
+          loading={thumbnail ? 'lazy' : 'eager'}
+          onError={() => setFailed(true)}
+        />
+      </button>
+      {expanded && (
+        <PhotoModal
+          src={inspectionsApi.imageUrl(id)}
+          boxId={boxId}
+          onClose={close}
+        />
+      )}
+    </>
   )
 }

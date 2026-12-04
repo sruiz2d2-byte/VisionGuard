@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dateRangeParams, validateDateRange, formatUtcDay } from './format'
+import {
+  dateRangeParams,
+  validateDateRange,
+  formatUtcDay,
+  formatDate,
+} from './format'
 import { MAX_IMAGE_BYTES, validateBoxId, validateImage } from './validation'
 
 describe('validación de archivos e identificadores', () => {
@@ -65,5 +70,12 @@ describe('fechas locales y agrupación UTC', () => {
   })
   it('no desplaza a la fecha anterior las agrupaciones diarias UTC', () => {
     expect(formatUtcDay('2026-12-03')).toContain('3')
+  })
+})
+
+describe('formato mexicano de fechas individuales', () => {
+  it('muestra dd/mm/aaaa y mantiene la hora local con formato consistente', () => {
+    const local = new Date(2026, 11, 3, 8, 5)
+    expect(formatDate(local.toISOString())).toMatch(/^03\/12\/2026,?\s+08:05$/)
   })
 })

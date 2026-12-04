@@ -90,3 +90,78 @@ Reportes y Asistente IA aparecen como «Próximamente» y no simulan operaciones
 - HTTP local: `/`, `/historial` y la transformación de `src/App.tsx` respondieron 200 mediante Vite en `127.0.0.1:5173`.
 - El proxy se intentó contra `/api/inspections/stats`, pero el backend no estaba accesible en `127.0.0.1:8080` (`ECONNREFUSED`); no se completó una comprobación integrada con datos reales durante esta ejecución.
 - No se realizó inspección visual en un navegador ni un análisis real con OpenRouter. El servidor temporal de Vite se detuvo al terminar las comprobaciones.
+
+## Refinamiento visual y de experiencia de usuario
+
+Trabajo realizado sobre `feature/ui-refinement`, sin commits, merges, cambios de rama ni modificaciones de la etiqueta `v0.1.0`. No se añadieron dependencias. Los cambios se limitan a este frontend.
+
+### Evolución temporal
+
+`components/EvolutionChart.tsx` separa la gráfica temporal de las distribuciones que permanecen en `DashboardCharts.tsx`. Usa exclusivamente `GET /api/inspections/stats` con `from` y `to`; nunca descarga inspecciones individuales para calcular la evolución.
+
+El selector ofrece 1, 7, 30 (predeterminado) y 90 días, 1 año e intervalo personalizado. Los períodos rápidos terminan en el día actual UTC. «1 año» significa doce meses naturales incluyendo el actual hasta hoy. Un intervalo personalizado exige ambas fechas, admite un solo día histórico y se puede limpiar para volver a 30 días.
+
+Los períodos rápidos y personalizados solo afectan a la evolución. Los otros indicadores, las distribuciones y las inspecciones recientes conservan el alcance general del dashboard. Cuando se aplica un filtro general, este controla también la evolución: el selector independiente queda deshabilitado y se reutiliza la respuesta general, sin otra consulta. Los límites generales siguen siendo instantes de días locales completos; los extremos de la gráfica pueden abarcar dos fechas UTC para un único día local. El texto de alcance aclara esta diferencia. Si el filtro general deja un extremo abierto, la extensión de la serie utiliza los días realmente devueltos y, cuando corresponde, la fecha actual.
+
+`utils/evolution.ts` centraliza funciones puras y comprobables:
+
+| Intervalo | Agrupación |
+| --- | --- |
+| 1 día | Una barra, ancho máximo de 56 px y total visible |
+| 7 y 30 días | Diaria |
+| 90 días | Semanal, lunes a domingo UTC |
+| 1 año | Mensual, con meses naturales |
+| Personalizado de hasta 31 días | Diaria |
+| Personalizado de 32 a 180 días | Semanal |
+| Personalizado de 181 días a cinco años | Mensual |
+| Personalizado de más de cinco años | Anual o plurianual |
+
+Se suman los recuentos diarios del backend dentro del intervalo, conservando extremos parciales y completando con cero únicamente los períodos sin actividad. No se suavizan valores. Si solo un período contiene actividad, se usan barras; en los demás casos se usa un área lineal. El estado sin registros es explícito.
+
+La serie nunca supera 60 puntos. Un intervalo mensual con extremos parciales que alcance 61 meses combina pares de meses naturales. Los intervalos muy largos combinan años completos con el paso necesario. Se generan directamente los períodos finales; no se construye una lista de días de miles de años. La altura del área permanece en 240 px, su ancho depende del contenedor y las etiquetas se reducen automáticamente. Los tooltips y la alternativa textual muestran intervalos UTC y cantidades exactas.
+
+Las consultas anteriores se cancelan y sus respuestas tardías se descartan. Aplicar de nuevo el mismo intervalo no inicia otra solicitud. El montaje de comprobación de StrictMode se descarta antes de iniciar HTTP.
+
+### Tema y fotografías
+
+`theme.css` concentra las variables de superficies, bordes, texto, acentos y colores semánticos. El encabezado incorpora `ThemeToggle`; `utils/theme.ts` y `hooks/useTheme.ts` centralizan su manejo. El tema claro es el predeterminado y la preferencia se guarda como `visionguard.theme` en localStorage. El script inicial de `index.html` aplica el atributo de tema antes de cargar React; las páginas comparten el mismo estado y los cambios de almacenamiento de otras pestañas se sincronizan. Si localStorage no está disponible, el cambio sigue funcionando durante la sesión.
+
+Las gráficas, tooltips, formularios, tablas, modales, estados y avisos usan las mismas variables. Los estados no evaluables o desconocidos se presentan en gris. Las fotografías conservan sus colores: no se aplican filtros ni inversiones.
+
+`InspectionImage` abre el componente reutilizable `PhotoModal` desde el historial, resultados y detalle. Muestra la imagen original mediante el endpoint existente, conserva su proporción y ofrece cierre por botón, Escape o fondo. El foco queda dentro del modal y vuelve al control que lo abrió; se bloquea el desplazamiento del fondo y se restaura al cerrar. El contenido de la aplicación queda temporalmente inerte. Las fotografías ausentes o que no se pueden descargar conservan un estado informativo sin romper los resultados.
+
+### Distribución y fechas
+
+Se redujeron las alturas y espacios de los seis indicadores; en escritorios amplios se usa una fila de seis. Se alinearon las gráficas secundarias y se compactó el resultado sin defectos. Se ajustaron mínimos de grids/flexbox, nombres de archivo, textos largos, UUID, modelos y contenedores de imagen; las tablas conservan su desplazamiento horizontal interno.
+
+Las fechas individuales comparten `formatDate`: `dd/mm/aaaa` y hora local de 24 horas mediante es-MX. Los controles nativos llevan `lang="es-MX"`; el idioma y la presentación final del calendario dependen del navegador. Se conserva la validación y la lógica de filtros generales. La navegación devuelve el scroll al inicio; las transiciones son discretas y se respeta la preferencia de movimiento reducido.
+
+Se activó `strict` en TypeScript. Se conservaron las pruebas anteriores y se ampliaron los casos de consultas, agrupaciones, tema, fotografías y navegación. Las pruebas DOM no ejecutan solicitudes reales a OpenRouter.
+
+### Archivos de esta fase
+
+Nuevos: `components/EvolutionChart.tsx`, `components/EvolutionChart.test.tsx`, `components/PhotoModal.tsx`, `components/ThemeToggle.tsx`, `components/ui-refinement.test.tsx`, `hooks/useTheme.ts`, `theme.css`, `utils/evolution.ts`, `utils/evolution.test.ts` y `utils/theme.ts`.
+
+Modificados: `index.html`, `src/main.tsx`, `src/index.css`, `layouts/AppLayout.tsx`, `pages/DashboardPage.tsx`, `components/DashboardCharts.tsx`, `components/DateFields.tsx`, `components/Feedback.tsx`, `components/InspectionImage.tsx`, `components/InspectionResults.tsx`, `hooks/useApiQuery.ts`, `utils/format.ts`, `utils/labels.ts`, `pages/workflows.test.tsx`, `utils/validation.test.ts`, `test/setup.ts`, `tsconfig.app.json` y este README.
+
+### Verificación manual pendiente en navegador
+
+No se dispone de herramientas de navegador en esta sesión. Los cambios de CSS, contraste y responsive no se consideran verificados visualmente. Con ambos servidores iniciados, revisar en escritorio (1440 × 900), tablet (1024 × 768) y móvil (390 × 844 y 320 px de ancho), tanto en tema claro como oscuro:
+
+1. Navegar por todas las secciones y comprobar que el menú móvil y el encabezado caben; el scroll debe volver al inicio. En la consola, `document.documentElement.scrollWidth <= window.innerWidth` debe ser verdadero. Las tablas pueden desplazarse dentro de su contenedor.
+2. Ver los seis indicadores, las gráficas y el acceso al historial. Cambiar períodos rápidos y comprobar que los otros indicadores y recientes mantienen su alcance.
+3. Elegir 1 día, un día histórico concreto, intervalos sin actividad y rangos con huecos. Comparar totales, ceros y tooltips con las estadísticas reales. Aplicar y limpiar un filtro general para verificar la prioridad del filtro.
+4. Cambiar de tema, navegar y recargar; comprobar superficies, contraste, gráficos, tooltips y estados. Confirmar que las fotos no cambian de color.
+5. Abrir fotos desde historial, resultados y detalle. Probar botón, Escape, clic en el fondo, Tab/Shift+Tab, retorno del foco y recuperación del desplazamiento. Verificar también registros antiguos sin foto.
+6. Revisar Nueva inspección con un nombre de archivo largo y resultados con identificadores o textos largos. Realizar un análisis real solo si se desea comprobar ese flujo y sus llamadas a IA.
+
+La aplicación continúa siendo un prototipo local. No se añadieron autenticación, revisión humana persistente, PDF, correo ni chatbot.
+
+### Resultado de la verificación del refinamiento
+
+- `npm run build`: aprobado, incluido TypeScript con `strict: true`.
+- `npm run lint`: aprobado, sin errores ni advertencias.
+- `npm test`: **73 pruebas aprobadas en 6 archivos**, incluidas las pruebas existentes; respuestas simuladas, sin llamadas reales a IA.
+- `git diff --check`: aprobado. Rama final `feature/ui-refinement`. La etiqueta `v0.1.0` conserva `8aa2a9606858fa6900713d1e7ac64853a2cc3c11`.
+- Sin modificaciones ni archivos nuevos en `backend`. Sin commits, merges, resets, cambios de rama ni cambios en los contratos HTTP.
+- Revisión visual de escritorio/tablet/móvil en ambos temas: **pendiente**, por no disponer de herramientas de navegador en esta sesión.

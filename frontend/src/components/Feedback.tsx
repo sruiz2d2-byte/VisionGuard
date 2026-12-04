@@ -38,12 +38,14 @@ export function ErrorState({
 export function EmptyState({
   title = 'Sin resultados',
   children,
+  compact = false,
 }: {
   title?: string
   children?: ReactNode
+  compact?: boolean
 }) {
   return (
-    <div className="feedback empty-state">
+    <div className={`feedback empty-state${compact ? ' compact' : ''}`}>
       <Inbox size={32} />
       <strong>{title}</strong>
       {children && <p>{children}</p>}

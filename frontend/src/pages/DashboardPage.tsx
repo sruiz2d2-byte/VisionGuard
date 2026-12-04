@@ -20,6 +20,7 @@ import {
   validateDateRange,
 } from '../utils/format'
 import { DashboardCharts } from '../components/DashboardCharts'
+import { EvolutionChart } from '../components/EvolutionChart'
 import { DateFields } from '../components/DateFields'
 import { EmptyState, ErrorState, Loading } from '../components/Feedback'
 import { InspectionTable } from '../components/InspectionTable'
@@ -75,7 +76,7 @@ export function DashboardPage() {
           label: 'No evaluables',
           value: formatNumber(data.notEvaluable),
           icon: CircleHelp,
-          tone: 'amber',
+          tone: 'slate',
           note: 'Sin evaluación concluyente',
         },
         {
@@ -119,7 +120,8 @@ export function DashboardPage() {
           e.preventDefault()
           const error = validateDateRange(draft)
           setDateError(error)
-          if (!error) setDates({ ...draft })
+          if (!error && (draft.from !== dates.from || draft.to !== dates.to))
+            setDates({ ...draft })
         }}
       >
         <div className="filter-label">
@@ -166,9 +168,13 @@ export function DashboardPage() {
               </article>
             ))}
           </div>
-          <DashboardCharts stats={data} />
         </>
       )}
+      <EvolutionChart
+        generalParams={dateRangeParams(dates)}
+        generalStats={stats}
+      />
+      {data && <DashboardCharts stats={data} />}
       <section className="panel recent-panel">
         <div className="panel-heading">
           <div>

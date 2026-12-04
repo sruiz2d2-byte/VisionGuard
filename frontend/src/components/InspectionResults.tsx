@@ -113,6 +113,7 @@ export function InspectionResults({
         </div>
         {inspection.defects.length === 0 ? (
           <EmptyState
+            compact
             title={
               inspection.preliminaryStatus === 'NOT_EVALUABLE'
                 ? 'No se pudo evaluar la caja'

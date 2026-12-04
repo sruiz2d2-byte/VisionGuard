@@ -80,12 +80,13 @@ describe('dashboard', () => {
       target: { value: '2026-12-03' },
     })
     await user.click(screen.getByRole('button', { name: 'Aplicar período' }))
-    await waitFor(() => expect(statsCall).toHaveBeenCalledTimes(2))
-    const sent = statsCall.mock.calls[1][0]
-    expect(sent).toEqual({
+    // Una consulta general inicial, una de evolución y otra al aplicar el filtro general.
+    await waitFor(() => expect(statsCall).toHaveBeenCalledTimes(3))
+    const sent = {
       from: new Date(2026, 11, 1).toISOString(),
       to: new Date(2026, 11, 3, 23, 59, 59, 999).toISOString(),
-    })
+    }
+    expect(statsCall).toHaveBeenLastCalledWith(sent, expect.any(AbortSignal))
     expect(listCall.mock.calls[1][0]).toEqual({ ...sent, page: 0, size: 5 })
   })
   it('explica el caso sin inspecciones evaluables', async () => {
@@ -104,6 +105,33 @@ describe('dashboard', () => {
       await screen.findByText('Sin inspecciones evaluables'),
     ).toBeInTheDocument()
     expect(screen.getByText('—')).toBeInTheDocument()
+  })
+  it('los períodos rápidos no cambian indicadores, distribuciones ni inspecciones recientes', async () => {
+    const user = userEvent.setup()
+    const statsCall = vi.spyOn(inspectionsApi, 'stats').mockResolvedValue(stats)
+    const listCall = vi.spyOn(inspectionsApi, 'list').mockResolvedValue(page)
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('30 %')
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Período de evolución' }),
+      '7d',
+    )
+    await waitFor(() => expect(statsCall).toHaveBeenCalledTimes(3))
+    expect(
+      statsCall.mock.calls.filter(
+        ([filters]) => !filters?.from && !filters?.to,
+      ),
+    ).toHaveLength(1)
+    expect(listCall).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('30 %')).toBeInTheDocument()
+    expect(screen.getByText('CAJA-PRUEBA')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Defectos por tipo' }),
+    ).toBeInTheDocument()
   })
 })
 
