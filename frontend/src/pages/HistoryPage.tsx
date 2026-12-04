@@ -38,7 +38,12 @@ function filtersFromSearch(params: URLSearchParams) {
   }
 }
 
-export function HistoryPage() {
+export function HistoryPage({
+  mode = 'history',
+}: {
+  mode?: 'history' | 'reports'
+}) {
+  const reports = mode === 'reports'
   const [params, setParams] = useSearchParams()
   const [draft, setDraft] = useState(() => filtersFromSearch(params))
   const [error, setError] = useState<string | null>(null)
@@ -85,9 +90,13 @@ export function HistoryPage() {
   return (
     <>
       <PageHeading
-        eyebrow="TRAZABILIDAD"
-        title="Historial de inspecciones"
-        description="Consulta los resultados y sigue cada inspección de tus cajas."
+        eyebrow={reports ? 'DOCUMENTACIÓN DE CALIDAD' : 'TRAZABILIDAD'}
+        title={reports ? 'Reportes de inspección' : 'Historial de inspecciones'}
+        description={
+          reports
+            ? 'Busca inspecciones guardadas y descarga sus informes PDF individuales. No se vuelve a analizar la fotografía.'
+            : 'Consulta los resultados y sigue cada inspección de tus cajas.'
+        }
         action={
           <Link className="button primary" to="/nueva-inspeccion">
             <Plus size={18} />

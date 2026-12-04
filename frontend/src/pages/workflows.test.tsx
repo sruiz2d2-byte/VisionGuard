@@ -10,6 +10,7 @@ import { ComingSoonPage } from './ComingSoonPage'
 import { DashboardPage } from './DashboardPage'
 import { DetailPage } from './DetailPage'
 import { HistoryPage } from './HistoryPage'
+import { ReportsPage } from './ReportsPage'
 import { NewInspectionPage } from './NewInspectionPage'
 
 // Conserva las gráficas reales con dimensiones fijas para un DOM sin layout.
@@ -428,18 +429,33 @@ describe('detalle y fotografía', () => {
   })
 })
 
-describe('funcionalidades pendientes', () => {
-  it.each(['reports', 'assistant'] as const)(
-    '%s solo informa que está próximamente disponible',
-    (feature) => {
-      render(
-        <MemoryRouter>
-          <ComingSoonPage feature={feature} />
-        </MemoryRouter>,
-      )
-      expect(screen.getByText('Próximamente')).toBeInTheDocument()
-      expect(screen.queryByRole('textbox')).toBeNull()
-      expect(fetch).not.toHaveBeenCalled()
-    },
-  )
+describe('reportes individuales y asistente pendiente', () => {
+  it('el asistente solo informa que está próximamente disponible', () => {
+    render(
+      <MemoryRouter>
+        <ComingSoonPage />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Próximamente')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it('Reportes consulta inspecciones existentes y ofrece descargas individuales', async () => {
+    vi.spyOn(inspectionsApi, 'list').mockResolvedValue(page)
+    render(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Reportes de inspección' }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', {
+        name: /Descargar PDF de la caja CAJA-PRUEBA/,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Identificador de caja')).toBeInTheDocument()
+    expect(screen.queryByText('Próximamente')).not.toBeInTheDocument()
+  })
 })

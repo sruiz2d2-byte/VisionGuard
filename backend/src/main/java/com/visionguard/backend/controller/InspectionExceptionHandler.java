@@ -4,6 +4,7 @@ import com.visionguard.backend.dto.ApiError;
 import com.visionguard.backend.service.InspectionException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -32,7 +33,7 @@ public class InspectionExceptionHandler {
     }
     @ExceptionHandler(InspectionException.class)
     ResponseEntity<ApiError> inspectionError(InspectionException ex) {
-        var builder = ResponseEntity.status(ex.status());
+        var builder = ResponseEntity.status(ex.status()).contentType(MediaType.APPLICATION_JSON);
         if (ex.retryAfter() != null) {
             builder.header(HttpHeaders.RETRY_AFTER, ex.retryAfter());
         }
@@ -59,6 +60,6 @@ public class InspectionExceptionHandler {
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message) {
-        return ResponseEntity.status(status).body(new ApiError(code, message, Instant.now()));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(code, message, Instant.now()));
     }
 }

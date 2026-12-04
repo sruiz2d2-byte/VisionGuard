@@ -80,7 +80,7 @@ El bloqueo de solicitudes se mantiene mientras la aplicación permanece abierta;
 
 ## Pendiente
 
-Reportes y Asistente IA aparecen como «Próximamente» y no simulan operaciones. No se implementaron autenticación/autorización, revisión humana persistente, PDF, correo ni RAG. Tampoco se cambiaron RLS, el bucket privado, las credenciales o la configuración del backend. Es un prototipo local en desarrollo, no una aplicación lista para producción.
+Asistente IA permanece como «Próximamente». Reportes permite buscar inspecciones y descargar PDF individuales. Siguen pendientes autenticación/autorización, revisión humana persistente, correo, alertas, temporizadores, decisiones automáticas, reportes consolidados y RAG. No se cambiaron RLS, el bucket privado, las credenciales o la configuración existente del backend. Es un prototipo local en desarrollo, no una aplicación lista para producción.
 
 ## Verificación de esta implementación
 
@@ -165,3 +165,19 @@ La aplicación continúa siendo un prototipo local. No se añadieron autenticaci
 - `git diff --check`: aprobado. Rama final `feature/ui-refinement`. La etiqueta `v0.1.0` conserva `8aa2a9606858fa6900713d1e7ac64853a2cc3c11`.
 - Sin modificaciones ni archivos nuevos en `backend`. Sin commits, merges, resets, cambios de rama ni cambios en los contratos HTTP.
 - Revisión visual de escritorio/tablet/móvil en ambos temas: **pendiente**, por no disponer de herramientas de navegador en esta sesión.
+
+## Fase 6 · Reportes PDF individuales
+
+La sección Reportes ya es funcional: reutiliza la búsqueda exacta por caja, filtros de estado/gravedad/fecha y paginación de `HistoryPage`. No calcula informes consolidados ni vuelve a analizar fotografías.
+
+Hay botones de descarga en resultados de una inspección guardada, historial, detalle y Reportes. El flujo usa `GET /api/inspections/{id}/report`, muestra «Generando PDF…», bloquea clics repetidos, presenta los errores JSON del backend y permite reintentar. Si dos botones solicitan el mismo UUID simultáneamente, comparten una sola petición y una sola descarga.
+
+`services/api.ts` comparte el manejo de red y errores entre respuestas JSON y PDF. Comprueba el tipo de contenido y el documento no vacío, y conserva un nombre de `Content-Disposition` solo si es seguro. `services/reportDownloads.ts` crea un enlace temporal para descargar el Blob, elimina el enlace y revoca la URL después de que el navegador inicia la descarga. `hooks/useReportDownload.ts` protege los estados al desmontar y `components/ReportDownloadButton.tsx` centraliza el botón, carga y error.
+
+Archivos nuevos: `components/ReportDownloadButton.tsx`, `components/ReportDownloadButton.test.tsx`, `hooks/useReportDownload.ts`, `pages/ReportsPage.tsx` y `services/reportDownloads.ts`. Se actualizaron el cliente API, las rutas, menú, historial reutilizable, tabla, resultados, estilos y pruebas; `ComingSoonPage` permanece exclusivamente para Asistente IA. No se añadieron dependencias al frontend.
+
+El PDF usa fondo blanco independiente del tema de la interfaz. Su zona predeterminada es America/Mexico_City; las fechas de React siguen siendo locales. Una inspección sin fotografía asociada puede generar su informe; si la fotografía existe en el registro pero no puede recuperarse, se muestra un error y no se descarga un PDF incompleto.
+
+Verificación de esta fase: `npm run build` y `npm run lint` aprobados, **85 pruebas aprobadas en 7 archivos**, con respuestas simuladas y sin llamadas reales a IA. La suite completa del backend pasó con Java 21: **243 pruebas**. El contrato, arquitectura y configuración de zona están en `../backend/REPORTS.md`.
+
+No se dispone de herramientas de navegador en esta sesión. Comprobar manualmente los cuatro accesos de descarga, el indicador de progreso, el archivo y su nombre, los errores/reintentos y el diseño en modo claro/oscuro y móvil. Solo se realizó revisión visual local del PDF rasterizado de pruebas. Permanecen fuera de alcance correo, alertas, temporizadores, decisiones, autenticación y chatbot. El producto sigue siendo un prototipo local.

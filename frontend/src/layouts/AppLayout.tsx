@@ -19,7 +19,7 @@ const navigation = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/nueva-inspeccion', label: 'Nueva inspección', icon: ScanLine },
   { to: '/historial', label: 'Historial', icon: ClipboardList },
-  { to: '/reportes', label: 'Reportes', icon: BarChart3, soon: true },
+  { to: '/reportes', label: 'Reportes', icon: BarChart3 },
   {
     to: '/asistente',
     label: 'Asistente IA',

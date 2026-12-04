@@ -24,7 +24,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function requestResponse(
+  path: string,
+  options: RequestInit = {},
+): Promise<Response> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
@@ -59,6 +62,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       response.headers.get('Retry-After'),
     )
   }
+  return response
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await requestResponse(path, options)
   try {
     return (await response.json()) as T
   } catch {
@@ -94,6 +102,48 @@ export const inspectionsApi = {
       signal,
     }),
   imageUrl: (id: string) => `/api/inspections/${encodeURIComponent(id)}/image`,
+  report: async (id: string) => {
+    const response = await requestResponse(
+      `/inspections/${encodeURIComponent(id)}/report`,
+      {
+        headers: { Accept: 'application/pdf, application/json' },
+      },
+    )
+    if (
+      response.headers
+        .get('Content-Type')
+        ?.split(';')[0]
+        .trim()
+        .toLowerCase() !== 'application/pdf'
+    ) {
+      throw new ApiError(
+        'El servidor no devolvió un reporte PDF válido.',
+        response.status,
+        'INVALID_REPORT',
+      )
+    }
+    const blob = await response.blob().catch(() => {
+      throw new ApiError(
+        'No se pudo recibir el reporte PDF completo. Inténtalo de nuevo.',
+        response.status,
+        'REPORT_DOWNLOAD_ERROR',
+      )
+    })
+    if (!blob.size)
+      throw new ApiError(
+        'El reporte PDF recibido está vacío.',
+        response.status,
+        'EMPTY_REPORT',
+      )
+    const proposed = /filename="([^"]+)"/i.exec(
+      response.headers.get('Content-Disposition') ?? '',
+    )?.[1]
+    const filename =
+      proposed && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}\.pdf$/.test(proposed)
+        ? proposed
+        : `VisionGuard_${id.replace(/[^A-Za-z0-9-]/g, '') || 'inspeccion'}.pdf`
+    return { blob, filename }
+  },
   analyze: (boxId: string, image: File) => {
     const form = new FormData()
     form.append('boxId', boxId.trim())

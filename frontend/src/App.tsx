@@ -6,6 +6,7 @@ import { AppLayout } from './layouts/AppLayout'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 import { DetailPage } from './pages/DetailPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { NewInspectionPage } from './pages/NewInspectionPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
@@ -32,14 +33,8 @@ export default function App() {
             <Route path="nueva-inspeccion" element={<NewInspectionPage />} />
             <Route path="historial" element={<HistoryPage />} />
             <Route path="inspecciones/:id" element={<DetailPage />} />
-            <Route
-              path="reportes"
-              element={<ComingSoonPage feature="reports" />}
-            />
-            <Route
-              path="asistente"
-              element={<ComingSoonPage feature="assistant" />}
-            />
+            <Route path="reportes" element={<ReportsPage />} />
+            <Route path="asistente" element={<ComingSoonPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

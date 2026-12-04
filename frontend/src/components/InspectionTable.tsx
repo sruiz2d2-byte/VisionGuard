@@ -4,6 +4,7 @@ import type { InspectionSummary } from '../types/inspection'
 import { formatDate } from '../utils/format'
 import { StatusBadge, SeverityBadge } from './Badges'
 import { InspectionImage } from './InspectionImage'
+import { ReportDownloadButton } from './ReportDownloadButton'
 
 export function InspectionTable({
   inspections,
@@ -62,14 +63,21 @@ export function InspectionTable({
                 <SeverityBadge value={item.estimatedSeverity} />
               </td>
               <td>
-                <Link
-                  className="detail-link"
-                  to={`/inspecciones/${item.inspectionId}`}
-                  aria-label={`Ver inspección de ${item.boxId}, ${item.inspectionId}`}
-                >
-                  <Eye size={17} />
-                  Ver detalle
-                </Link>
+                <div className="inspection-row-actions">
+                  <Link
+                    className="detail-link"
+                    to={`/inspecciones/${item.inspectionId}`}
+                    aria-label={`Ver inspección de ${item.boxId}, ${item.inspectionId}`}
+                  >
+                    <Eye size={17} />
+                    Ver detalle
+                  </Link>
+                  <ReportDownloadButton
+                    id={item.inspectionId}
+                    boxId={item.boxId}
+                    compact
+                  />
+                </div>
               </td>
             </tr>
           ))}

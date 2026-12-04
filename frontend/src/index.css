@@ -2216,3 +2216,41 @@ select,
   background: var(--primary);
   color: var(--on-primary);
 }
+
+.inspection-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.report-download {
+  min-width: 0;
+}
+.report-button-compact {
+  min-height: 34px;
+  padding: 7px 9px;
+  color: var(--link);
+}
+.report-error {
+  color: var(--danger-text);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  margin-top: 8px;
+  max-width: 290px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.result-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.result-actions .report-error {
+  max-width: 550px;
+}
+@media (max-width: 580px) {
+  .result-actions,
+  .result-actions .report-download,
+  .result-actions .button {
+    width: 100%;
+  }
+}

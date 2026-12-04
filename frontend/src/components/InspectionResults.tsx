@@ -5,6 +5,7 @@ import { defectLabels } from '../utils/labels'
 import { AiNotice, EmptyState } from './Feedback'
 import { SeverityBadge, StatusBadge } from './Badges'
 import { InspectionImage } from './InspectionImage'
+import { ReportDownloadButton } from './ReportDownloadButton'
 
 export function InspectionResults({
   inspection,
@@ -14,6 +15,12 @@ export function InspectionResults({
   return (
     <div className="results-stack">
       <AiNotice />
+      <div className="result-actions">
+        <ReportDownloadButton
+          id={inspection.inspectionId}
+          boxId={inspection.boxId}
+        />
+      </div>
       <section
         className="panel result-summary"
         aria-label="Resumen de inspección"
