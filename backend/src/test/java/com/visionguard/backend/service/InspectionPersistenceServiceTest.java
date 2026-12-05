@@ -281,5 +281,10 @@ class InspectionPersistenceServiceTest {
 
         @Bean
         Clock inspectionClock() { return Clock.fixed(ANALYZED_AT, ZoneOffset.UTC); }
+
+        @Bean
+        com.visionguard.backend.notification.NotificationOutbox notifications() {
+            return mock(com.visionguard.backend.notification.NotificationOutbox.class);
+        }
     }
 }

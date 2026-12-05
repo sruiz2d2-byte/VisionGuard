@@ -1,5 +1,6 @@
 import type {
   InspectionDetail,
+  InspectionNotification,
   InspectionFilters,
   InspectionPage,
   InspectionResponse,
@@ -102,6 +103,11 @@ export const inspectionsApi = {
       signal,
     }),
   imageUrl: (id: string) => `/api/inspections/${encodeURIComponent(id)}/image`,
+  notification: (id: string, signal?: AbortSignal) =>
+    request<InspectionNotification>(
+      `/inspections/${encodeURIComponent(id)}/notification`,
+      { signal },
+    ),
   report: async (id: string) => {
     const response = await requestResponse(
       `/inspections/${encodeURIComponent(id)}/report`,

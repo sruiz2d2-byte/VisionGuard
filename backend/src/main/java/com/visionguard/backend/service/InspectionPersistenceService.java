@@ -4,6 +4,7 @@ import com.visionguard.backend.dto.AnalysisResult;
 import com.visionguard.backend.entity.DefectEntity;
 import com.visionguard.backend.entity.InspectionEntity;
 import com.visionguard.backend.repository.InspectionRepository;
+import com.visionguard.backend.notification.NotificationOutbox;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,9 +14,11 @@ import java.util.UUID;
 @Service
 public class InspectionPersistenceService {
     private final InspectionRepository inspections;
+    private final NotificationOutbox notifications;
 
-    public InspectionPersistenceService(InspectionRepository inspections) {
+    public InspectionPersistenceService(InspectionRepository inspections, NotificationOutbox notifications) {
         this.inspections = inspections;
+        this.notifications = notifications;
     }
 
     /** La llamada externa ya terminó al entrar en esta transacción. */
@@ -28,6 +31,8 @@ public class InspectionPersistenceService {
                     defect.approximateLocation(), defect.description()));
         }
         // Fuerza los INSERT dentro de la transacción; el proxy confirma antes de devolver el UUID.
-        return inspections.saveAndFlush(inspection).getId();
+        var saved = inspections.saveAndFlush(inspection);
+        notifications.enqueue(saved);
+        return saved.getId();
     }
 }

@@ -31,6 +31,11 @@ export interface InspectionDetail extends InspectionResponse {
   aiModel: string | null
 }
 
+export interface InspectionNotification {
+  status: 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'UNCERTAIN' | 'NONE'
+  sentAt: string | null
+}
+
 export interface InspectionPage {
   content: InspectionSummary[]
   page: number

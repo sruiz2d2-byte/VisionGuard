@@ -2254,3 +2254,19 @@ select,
     width: 100%;
   }
 }
+/* Estado de correo: usa las mismas superficies y colores de ambos temas. */
+.notification-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+.notification-status > div {
+  flex: 1;
+  min-width: 12rem;
+}
+.notification-status p {
+  margin: 0.25rem 0 0;
+}
