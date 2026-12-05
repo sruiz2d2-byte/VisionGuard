@@ -2270,3 +2270,142 @@ select,
 .notification-status p {
   margin: 0.25rem 0 0;
 }
+
+.alert-settings-panel {
+  max-width: 760px;
+}
+.alert-settings-panel form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+.alert-settings-panel .button {
+  justify-self: start;
+}
+.settings-saved {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--success-text);
+}
+.decision-body {
+  padding: 1.25rem 1.5rem;
+  display: grid;
+  gap: 0.85rem;
+}
+.decision-body p,
+.decision-title {
+  margin: 0;
+}
+.decision-title {
+  font-size: 1.2rem;
+}
+.decision-panel.decision-PENDING,
+.decision-panel.decision-WAITING_NOTIFICATION {
+  border-color: var(--warning);
+}
+.decision-panel.decision-ACCEPTED {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+}
+.decision-ACCEPTED .decision-title,
+.decision-ACCEPTED.decision-badge {
+  color: var(--success-text);
+}
+.decision-panel.decision-REJECTED,
+.decision-panel.decision-AUTO_REJECTED {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+.decision-REJECTED .decision-title,
+.decision-AUTO_REJECTED .decision-title {
+  color: var(--danger-text);
+}
+.decision-countdown {
+  font-size: clamp(2rem, 7vw, 3rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.decision-progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--warning);
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+.decision-progress::-webkit-progress-bar {
+  background: var(--surface-subtle);
+}
+.decision-progress::-webkit-progress-value {
+  background: var(--warning);
+}
+.decision-progress::-moz-progress-bar {
+  background: var(--warning);
+}
+.decision-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.button.decision-accept {
+  background: #15803d;
+  color: #fff;
+  border-color: #15803d;
+}
+.button.decision-reject {
+  background: #b91c1c;
+  color: #fff;
+  border-color: #b91c1c;
+}
+.button.decision-accept:hover:not(:disabled),
+.button.decision-reject:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.decision-refresh {
+  justify-self: start;
+}
+.decision-checking,
+.decision-actions [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--warning-text);
+}
+.decision-notice {
+  color: var(--warning-text);
+}
+.notification-inline {
+  border-top: 1px solid var(--border);
+  padding: 1rem 0 0;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.notification-inline .meta-label {
+  font-size: 0.75rem;
+}
+.decision-badge {
+  max-width: 220px;
+  white-space: normal;
+}
+.decision-badge.decision-ACCEPTED {
+  background: var(--success-bg);
+}
+.decision-badge.decision-REJECTED,
+.decision-badge.decision-AUTO_REJECTED {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.decision-badge.decision-PENDING,
+.decision-badge.decision-WAITING_NOTIFICATION {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.decision-badge.decision-NOT_REQUIRED,
+.decision-badge.decision-NOT_REGISTERED {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}

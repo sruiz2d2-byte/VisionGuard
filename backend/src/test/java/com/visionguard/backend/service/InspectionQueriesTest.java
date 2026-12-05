@@ -69,6 +69,7 @@ class InspectionQueriesTest {
     @BeforeEach
     void setUp() {
         var jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("delete from public.inspection_decisions");
         jdbc.update("delete from public.defects");
         jdbc.update("delete from public.inspections");
         reset(storage);
@@ -90,7 +91,7 @@ class InspectionQueriesTest {
                 .andExpect(jsonPath("$.content[0].imagePath").value(PATH))
                 .andExpect(jsonPath("$.content[0].aiModel").value("provider/vision"))
                 .andExpect(jsonPath("$.content[0].defects").doesNotExist());
-        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(2);
+        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(3);
         assertThat(statistics.getCollectionFetchCount()).isZero();
         verifyNoInteractions(storage);
     }
@@ -109,7 +110,7 @@ class InspectionQueriesTest {
                 .andExpect(jsonPath("$.content[1].inspectionId").value(expected.get(1)))
                 .andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.last").value(false));
-        assertThat(statistics().getPrepareStatementCount()).isEqualTo(2);
+        assertThat(statistics().getPrepareStatementCount()).isEqualTo(3);
         mvc.perform(get("/api/inspections").param("size", "2").param("page", "1"))
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].inspectionId").value(expected.get(2)))
@@ -352,16 +353,43 @@ class InspectionQueriesTest {
         return entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
     }
 
+    @Test
+    void decisionSummariesAreLoadedOnceForTheWholePageWithoutChangingAiResults() {
+        var jdbc = new JdbcTemplate(dataSource);
+        var time = Instant.parse("2026-12-03T12:00:00Z");
+        for (var decision : com.visionguard.backend.decision.DecisionStatus.values()) {
+            var id = save(decision.name(), time, AnalysisResult.PreliminaryStatus.DEFECTS_DETECTED, AnalysisResult.Severity.HIGH, PATH);
+            jdbc.update("insert into public.inspection_decisions (inspection_id, status) values (?, ?)", id, decision.name());
+        }
+        save("CLEAN", time, AnalysisResult.PreliminaryStatus.NO_VISIBLE_DEFECTS, AnalysisResult.Severity.NONE, PATH);
+        save("HISTORICAL", time, AnalysisResult.PreliminaryStatus.NOT_EVALUABLE, AnalysisResult.Severity.UNKNOWN, PATH);
+        statistics().clear();
+        var result = queries.history(0, 20, null, null, null, null, null);
+        assertThat(result.content()).hasSize(7);
+        assertThat(result.content().stream().filter(row -> row.decisionStatus() != null))
+                .allSatisfy(row -> {
+                    assertThat(row.decisionAvailability()).isEqualTo(com.visionguard.backend.decision.DecisionLookup.Availability.REGISTERED);
+                    assertThat(row.preliminaryStatus()).isEqualTo(AnalysisResult.PreliminaryStatus.DEFECTS_DETECTED);
+                });
+        assertThat(result.content().stream().filter(row -> row.boxId().equals("CLEAN")).findFirst().orElseThrow().decisionAvailability())
+                .isEqualTo(com.visionguard.backend.decision.DecisionLookup.Availability.NOT_REQUIRED);
+        assertThat(result.content().stream().filter(row -> row.boxId().equals("HISTORICAL")).findFirst().orElseThrow().decisionAvailability())
+                .isEqualTo(com.visionguard.backend.decision.DecisionLookup.Availability.NOT_REGISTERED);
+        assertThat(statistics().getPrepareStatementCount()).isLessThanOrEqualTo(3);
+        assertThat(statistics().getCollectionFetchCount()).isZero();
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {InspectionRepository.class, DefectRepository.class})
-    @Import({InspectionQueryService.class, InspectionImageService.class})
+    @Import({InspectionQueryService.class, InspectionImageService.class, com.visionguard.backend.notification.NotificationPolicy.class})
     static class LocalConfiguration {
         @Bean(destroyMethod = "shutdown")
         EmbeddedDatabase dataSource() {
             return new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
                     .setName("visionguard-queries-" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")
-                    .addScript("classpath:inspection-persistence-test.sql").build();
+                    .addScript("classpath:inspection-persistence-test.sql")
+                    .addScript("classpath:inspection-query-decisions-test.sql").build();
         }
 
         @Bean

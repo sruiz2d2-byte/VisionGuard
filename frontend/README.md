@@ -181,3 +181,60 @@ El PDF usa fondo blanco independiente del tema de la interfaz. Su zona predeterm
 Verificación de esta fase: `npm run build` y `npm run lint` aprobados, **85 pruebas aprobadas en 7 archivos**, con respuestas simuladas y sin llamadas reales a IA. La suite completa del backend pasó con Java 21: **243 pruebas**. El contrato, arquitectura y configuración de zona están en `../backend/REPORTS.md`.
 
 No se dispone de herramientas de navegador en esta sesión. Comprobar manualmente los cuatro accesos de descarga, el indicador de progreso, el archivo y su nombre, los errores/reintentos y el diseño en modo claro/oscuro y móvil. Solo se realizó revisión visual local del PDF rasterizado de pruebas. Permanecen fuera de alcance correo, alertas, temporizadores, decisiones, autenticación y chatbot. El producto sigue siendo un prototipo local.
+
+## Fase 8C · Interfaz de configuración y decisiones
+
+La interfaz integra las funcionalidades de 8A/8B. El backend y PostgreSQL siguen siendo la autoridad; no se guardan configuración, temporizadores ni decisiones en localStorage. La persistencia del tema existente se conserva. No se añaden dependencias, autenticación ni publicación.
+
+### Configuración
+
+La ruta `/configuracion`, accesible en el menú con el icono Settings, carga `GET /api/settings/alerts`. La tarjeta «Configuración de alertas» permite editar un único destinatario y seleccionar 60, 300, 1800, 3600, 86400 o 259200 segundos, presentados como 1 minuto, 5 minutos, 30 minutos, 1 hora, 24 horas y 3 días. Valida los campos y guarda ambos mediante PUT. Bloquea envíos repetidos, muestra carga/guardado, errores y confirmación solo tras la respuesta. Cancela la solicitud si se desmonta.
+
+Los cambios se aplican exclusivamente a nuevas inspecciones. La pantalla explica el rechazo automático; no ofrece interruptores, credenciales ni campos de responsable/comentarios. El remitente continúa configurado mediante variables privadas del backend.
+
+### Panel de decisión
+
+`DecisionPanel` aparece después del resumen principal y antes de fotografía, hallazgos y recomendaciones. Integra `NotificationStatus` dentro de la misma tarjeta y conserva sus estados, fecha SMTP y aclaración sobre recepción/lectura. `WAITING_NOTIFICATION` no muestra contador ni acciones: explica que el plazo no comienza con un correo fallido o incierto.
+
+`PENDING` presenta contador, fecha límite local con zona, barra respecto al plazo original y botones verde/rojo. Los estados terminales sustituyen contador y acciones por el resultado y sus fechas. `AUTO_REJECTED` distingue el límite original de la fecha en que el backend registró el rechazo. `NOT_REQUIRED` muestra «No requiere decisión» sin aparentar aceptación; `NOT_REGISTERED`, «Sin ciclo de decisión registrado», sin atribuir causas.
+
+Las nuevas inspecciones conservan todos los resultados y el enlace directo al detalle guardado, acompañado de una indicación para consultar la decisión. No duplican el panel en la pantalla de análisis.
+
+### Contador y sincronización
+
+`useInspectionDecision` mantiene una sesión por UUID mediante un almacén local al componente y `useSyncExternalStore`. Ancla `deadlineAt` y `serverNow` del servidor a `performance.now()`, actualiza cada segundo y representa minutos, horas y días. Descuenta de forma conservadora el tiempo de ida/vuelta de la consulta; una respuesta repetida no alarga el plazo que ya estaba contando. La fecha del equipo no gobierna la decisión.
+
+Consulta el estado cada 5 segundos mientras hay un ciclo activo y al recuperar foco o visibilidad. Serializa GET y POST, agrupa eventos durante una consulta, valida los DTO y descarta respuestas de otra sesión, otra inspección o con `serverNow` anterior. Los terminales detienen las consultas periódicas; el correo integrado también detiene su sondeo. Al desmontar se eliminan intervalos, el timeout de vencimiento y los eventos, y se aborta la solicitud pendiente.
+
+Al llegar a cero, un timeout específico actualiza inmediatamente `00:00`, bloquea las acciones y pide el estado al backend. Muestra «Comprobando vencimiento…» hasta confirmación; no convierte localmente `PENDING` en `AUTO_REJECTED`. Si falla la conexión, conserva el último resultado confirmado y presenta el error. Recargar o reabrir consulta de nuevo el límite persistido y no reinicia el plazo.
+
+Aceptar/rechazar utiliza una confirmación nativa sencilla: «Esta decisión es definitiva. ¿Deseas continuar?». Durante POST ambos botones quedan bloqueados; no hay cambios optimistas. HTTP 200 presenta el DTO confirmado; HTTP 409/`DECISION_CONFLICT` aplica `current` y explica el conflicto. Ante un fallo de red o una respuesta de acción que no pueda validarse, consulta el estado antes de permitir otro intento. Si esa consulta también falla, las acciones permanecen bloqueadas hasta una consulta válida.
+
+### Historial y ampliación mínima del backend
+
+La tabla compartida de Historial/Reportes añade «Decisión», separada del estado preliminar y gravedad. Muestra los cinco estados y las dos disponibilidades sin consultas HTTP por fila. Fotografías, PDF, filtros, paginación y enlaces se conservan. No se cambian las estadísticas del dashboard.
+
+`InspectionSummary` añade `decisionAvailability` y `decisionStatus` (nulo sin ciclo). `InspectionRepository.findDecisionStates` obtiene los estados de los UUID de la página en una sola consulta; `InspectionQueryService.history` los combina con los resultados y reutiliza `NotificationPolicy` para distinguir ausencia de ciclo/no requerido. Hay como máximo tres consultas por página: inspecciones, COUNT cuando procede y estados agrupados; no se cargan defectos ni se accede a SMTP/Storage. Los contratos de detalle, análisis, configuración y transiciones permanecen iguales. No se cambian reglas, migraciones ni datos de inspecciones.
+
+### Verificación de 8C
+
+- `npm run build`: correcto.
+- `npm run lint`: correcto.
+- `npm test`: **136 pruebas correctas en 12 archivos**; incluye las 96 anteriores.
+- Backend completo con Temurin **21.0.13.1**: **402 pruebas correctas**, sin fallos ni omisiones, incluida la comprobación de consulta agrupada sin N+1.
+- `git diff --check`: correcto.
+
+Las pruebas usan temporizadores y respuestas controlados; los fixtures se importan exclusivamente desde pruebas. No hubo llamadas reales a OpenRouter, SMTP o Storage, ni migraciones Supabase. Se mantienen intactas 007/008/009 y las etiquetas v0.4.0, v0.5.0-alpha.1 y v0.5.0-alpha.2. No se realizaron commits ni cambios de rama.
+
+La revisión visual en navegador real de escritorio/móvil queda pendiente. Las pruebas automatizadas comprueban ambos temas y los estilos compartidos. Se conserva la limitación de 8B: H2 no valida definitivamente la concurrencia/MVCC de PostgreSQL; esta fase solo amplía las lecturas del historial y no modifica ese mecanismo.
+
+### Prueba manual local
+
+1. Iniciar backend y frontend con la configuración privada ya preparada; usar SMTP de captura local para pruebas que creen inspecciones y envíen alertas. Esta fase no requiere migraciones adicionales.
+2. Abrir `/configuracion`, comprobar los valores actuales, cambiar destinatario/plazo, guardar y recargar. Confirmar persistencia, los seis plazos y validaciones. Los ciclos existentes deben conservar destinatario/plazo originales.
+3. Abrir una inspección existente en cada estado disponible. Comprobar la tarjeta después del resumen, el correo integrado, fechas, botones y ausencia de contador en espera/terminales. Verificar claro/oscuro y anchuras móvil/escritorio.
+4. En un ciclo pendiente de prueba, dejar avanzar el contador, cambiar de pestaña y regresar, recargar y comprobar que no se reinicia. En cero debe bloquear los botones y esperar confirmación del backend antes de mostrar rechazo automático.
+5. En ciclos distintos de prueba, cancelar la confirmación y luego probar aceptación y rechazo. Confirmar que solo se envía una acción y el resultado persiste al recargar. Desde dos pestañas, intentar decidir el mismo ciclo y comprobar el manejo de HTTP 409.
+6. Simular desconexión de red durante POST: no debe inventar un resultado ni permitir otra acción sin consultar el estado. Restaurar conexión y actualizar. Comprobar también los errores de configuración y de notificación.
+7. Revisar Historial y Reportes: columna de decisión, filtros, paginación, fotos, PDF y acceso al detalle. En la pestaña de red debe haber una petición de historial por consulta, sin GET de decisión por cada fila.
+8. Después de guardar una nueva inspección local de prueba, abrir el detalle desde el enlace inmediato. No insertar registros ficticios en Supabase para preparar escenarios.

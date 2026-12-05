@@ -106,6 +106,9 @@ export function NewInspectionPage() {
             Abrir detalle guardado
           </Link>
         </div>
+        <p className="field-hint">
+          Consulta la decisión de calidad y su plazo desde el detalle guardado.
+        </p>
         <InspectionResults inspection={result} />
       </>
     )

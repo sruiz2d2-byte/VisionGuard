@@ -4,6 +4,9 @@ import com.visionguard.backend.dto.*;
 import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
 import com.visionguard.backend.dto.AnalysisResult.Severity;
 import com.visionguard.backend.entity.InspectionEntity;
+import com.visionguard.backend.decision.DecisionLookup;
+import com.visionguard.backend.decision.DecisionStatus;
+import com.visionguard.backend.notification.NotificationPolicy;
 import com.visionguard.backend.repository.DefectRepository;
 import com.visionguard.backend.repository.InspectionRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -23,16 +26,20 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
 public class InspectionQueryService {
     private final InspectionRepository inspections;
     private final DefectRepository defects;
+    private final NotificationPolicy notificationPolicy;
 
-    public InspectionQueryService(InspectionRepository inspections, DefectRepository defects) {
+    public InspectionQueryService(InspectionRepository inspections, DefectRepository defects, NotificationPolicy notificationPolicy) {
         this.inspections = inspections;
         this.defects = defects;
+        this.notificationPolicy = notificationPolicy;
     }
 
     public InspectionPageResponse history(int page, int size, String boxId, String status, String severity,
@@ -40,9 +47,17 @@ public class InspectionQueryService {
         var filter = InspectionQueryParameters.history(page, size, boxId, status, severity, from, to);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "analyzedAt", "id"));
         var result = inspections.findAll(specification(filter), pageable);
-        // No se accede a defects: la página solo requiere una consulta y, cuando procede, el COUNT.
+        // Una consulta adicional para toda la página; no se accede a defects ni hay consultas por fila.
+        Map<UUID, DecisionStatus> decisions = result.isEmpty() ? Map.of()
+                : inspections.findDecisionStates(result.getContent().stream().map(InspectionEntity::getId).toList()).stream()
+                .collect(Collectors.toMap(state -> UUID.fromString(state.getInspectionId()),
+                        state -> DecisionStatus.valueOf(state.getStatus())));
         var content = result.getContent().stream().map(i -> new InspectionSummary(i.getId(), i.getBoxId(),
-                i.getAnalyzedAt(), i.getPreliminaryStatus(), i.getEstimatedSeverity(), i.getImagePath(), i.getAiModel())).toList();
+                i.getAnalyzedAt(), i.getPreliminaryStatus(), i.getEstimatedSeverity(), i.getImagePath(), i.getAiModel(),
+                decisions.containsKey(i.getId()) ? DecisionLookup.Availability.REGISTERED
+                        : notificationPolicy.requiresAlert(i.getPreliminaryStatus(), i.getEstimatedSeverity())
+                        ? DecisionLookup.Availability.NOT_REGISTERED : DecisionLookup.Availability.NOT_REQUIRED,
+                decisions.get(i.getId()))).toList();
         return new InspectionPageResponse(content, page, size, result.getTotalElements(), result.getTotalPages(),
                 result.isFirst(), result.isLast());
     }

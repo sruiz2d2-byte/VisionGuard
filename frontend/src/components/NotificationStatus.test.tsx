@@ -112,7 +112,7 @@ describe('notificaciones de inspección', () => {
     expect(screen.getByText(inspection.inspectionId)).toBeInTheDocument()
     await userEvent
       .setup()
-      .click(screen.getByRole('button', { name: 'Actualizar estado' }))
+      .click(screen.getByRole('button', { name: 'Actualizar correo' }))
     await screen.findByText('Sin notificación')
     expect(inspectionsApi.detail).toHaveBeenCalledTimes(1)
   })

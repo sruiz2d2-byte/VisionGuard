@@ -6,6 +6,8 @@ import type {
   InspectionResponse,
   InspectionStats,
 } from '../types/inspection'
+import type { AlertSettings, DecisionLookup } from '../types/decision'
+import { isDecisionLookup } from '../utils/decisions'
 
 export class ApiError extends Error {
   readonly status: number
@@ -22,6 +24,14 @@ export class ApiError extends Error {
     this.status = status
     this.code = code
     this.retryAfter = retryAfter
+  }
+}
+
+export class DecisionConflictError extends ApiError {
+  readonly current: DecisionLookup
+  constructor(message: string, current: DecisionLookup) {
+    super(message, 409, 'DECISION_CONFLICT')
+    this.current = current
   }
 }
 
@@ -53,7 +63,19 @@ async function requestResponse(
     const body = (await response.json().catch(() => null)) as {
       message?: unknown
       code?: unknown
+      current?: unknown
     } | null
+    if (
+      response.status === 409 &&
+      body?.code === 'DECISION_CONFLICT' &&
+      isDecisionLookup(body.current)
+    )
+      throw new DecisionConflictError(
+        typeof body.message === 'string'
+          ? body.message
+          : 'La decisión ya no está disponible.',
+        body.current,
+      )
     throw new ApiError(
       typeof body?.message === 'string'
         ? body.message
@@ -160,4 +182,30 @@ export const inspectionsApi = {
       body: form,
     })
   },
+}
+
+export const alertSettingsApi = {
+  get: (signal?: AbortSignal) =>
+    request<AlertSettings>('/settings/alerts', { signal }),
+  update: (settings: AlertSettings, signal?: AbortSignal) =>
+    request<AlertSettings>('/settings/alerts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+      signal,
+    }),
+}
+
+export const decisionsApi = {
+  get: (id: string, signal?: AbortSignal) =>
+    request<DecisionLookup>(`/inspections/${encodeURIComponent(id)}/decision`, {
+      signal,
+    }),
+  decide: (id: string, status: 'ACCEPTED' | 'REJECTED', signal?: AbortSignal) =>
+    request<DecisionLookup>(`/inspections/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+      signal,
+    }),
 }

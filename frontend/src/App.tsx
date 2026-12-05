@@ -9,6 +9,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { NewInspectionPage } from './pages/NewInspectionPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { SettingsPage } from './pages/SettingsPage'
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((module) => ({
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="historial" element={<HistoryPage />} />
             <Route path="inspecciones/:id" element={<DetailPage />} />
             <Route path="reportes" element={<ReportsPage />} />
+            <Route path="configuracion" element={<SettingsPage />} />
             <Route path="asistente" element={<ComingSoonPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

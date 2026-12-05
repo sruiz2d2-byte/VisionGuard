@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorState, Loading } from '../components/Feedback'
 import { InspectionResults } from '../components/InspectionResults'
-import { NotificationStatus } from '../components/NotificationStatus'
+import { DecisionPanel } from '../components/DecisionPanel'
 import { PageHeading } from '../components/PageHeading'
 import { useApiQuery } from '../hooks/useApiQuery'
 import { inspectionsApi } from '../services/api'
@@ -30,13 +30,15 @@ export function DetailPage() {
         <ErrorState message={inspection.error} retry={inspection.retry} />
       ) : (
         inspection.data && (
-          <>
-            <NotificationStatus
-              key={inspection.data.inspectionId}
-              id={inspection.data.inspectionId}
-            />
-            <InspectionResults inspection={inspection.data} />
-          </>
+          <InspectionResults
+            inspection={inspection.data}
+            afterSummary={
+              <DecisionPanel
+                key={inspection.data.inspectionId}
+                id={inspection.data.inspectionId}
+              />
+            }
+          />
         )
       )}
     </>

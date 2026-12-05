@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   ScanLine,
   ShieldCheck,
+  Settings,
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -20,6 +21,7 @@ const navigation = [
   { to: '/nueva-inspeccion', label: 'Nueva inspección', icon: ScanLine },
   { to: '/historial', label: 'Historial', icon: ClipboardList },
   { to: '/reportes', label: 'Reportes', icon: BarChart3 },
+  { to: '/configuracion', label: 'Configuración', icon: Settings },
   {
     to: '/asistente',
     label: 'Asistente IA',

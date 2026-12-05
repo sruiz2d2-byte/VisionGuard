@@ -144,9 +144,9 @@ describe('historial con paginación del servidor', () => {
       .mockImplementation(async (filters) => ({
         ...page,
         content: [
-          inspection,
+          page.content[0],
           {
-            ...inspection,
+            ...page.content[0],
             inspectionId: '00000000-0000-4000-8000-000000000002',
           },
         ],

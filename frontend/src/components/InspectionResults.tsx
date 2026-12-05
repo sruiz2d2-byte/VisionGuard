@@ -6,11 +6,14 @@ import { AiNotice, EmptyState } from './Feedback'
 import { SeverityBadge, StatusBadge } from './Badges'
 import { InspectionImage } from './InspectionImage'
 import { ReportDownloadButton } from './ReportDownloadButton'
+import type { ReactNode } from 'react'
 
 export function InspectionResults({
   inspection,
+  afterSummary,
 }: {
   inspection: InspectionResponse | InspectionDetail
+  afterSummary?: ReactNode
 }) {
   return (
     <div className="results-stack">
@@ -73,6 +76,7 @@ export function InspectionResults({
           )}
         </dl>
       </section>
+      {afterSummary}
       <div className="inspection-columns">
         <section className="panel photo-panel">
           <div className="panel-heading">

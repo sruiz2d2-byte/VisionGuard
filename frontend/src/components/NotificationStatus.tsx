@@ -14,20 +14,37 @@ const labels: Record<InspectionNotification['status'], string> = {
   NONE: 'Sin notificación',
 }
 
-export function NotificationStatus({ id }: { id: string }) {
+export function NotificationStatus({
+  id,
+  embedded = false,
+  poll = true,
+}: {
+  id: string
+  embedded?: boolean
+  poll?: boolean
+}) {
   const notification = useApiQuery(
     useCallback((signal) => inspectionsApi.notification(id, signal), [id]),
   )
   const { data, error, loading, retry } = notification
   useEffect(() => {
-    if (!data || !['PENDING', 'SENDING', 'FAILED'].includes(data.status)) return
+    if (
+      !poll ||
+      !data ||
+      !['PENDING', 'SENDING', 'FAILED'].includes(data.status)
+    )
+      return
     const timer = window.setTimeout(retry, 10000)
     return () => window.clearTimeout(timer)
-  }, [data, retry])
+  }, [data, retry, poll])
 
   return (
     <aside
-      className="panel notification-status"
+      className={
+        embedded
+          ? 'notification-status notification-inline'
+          : 'panel notification-status'
+      }
       aria-label="Notificación por correo"
     >
       <Mail size={18} aria-hidden="true" />
@@ -61,7 +78,7 @@ export function NotificationStatus({ id }: { id: string }) {
         ) : null}
       </div>
       <button className="button secondary" onClick={retry} disabled={loading}>
-        Actualizar estado
+        {embedded ? 'Actualizar correo' : 'Actualizar estado'}
       </button>
     </aside>
   )

@@ -11,7 +11,9 @@ export interface Defect {
   description: string
 }
 
-export interface InspectionSummary {
+import type { DecisionAvailability, DecisionStatus } from './decision'
+
+export interface InspectionIdentity {
   inspectionId: string
   boxId: string
   analyzedAt: string
@@ -21,7 +23,15 @@ export interface InspectionSummary {
   aiModel: string | null
 }
 
-export interface InspectionResponse extends Omit<InspectionSummary, 'aiModel'> {
+export interface InspectionSummary extends InspectionIdentity {
+  decisionAvailability: DecisionAvailability
+  decisionStatus: DecisionStatus | null
+}
+
+export interface InspectionResponse extends Omit<
+  InspectionIdentity,
+  'aiModel'
+> {
   defects: Defect[]
   description: string
   recommendations: string[]

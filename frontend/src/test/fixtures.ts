@@ -25,7 +25,13 @@ export const inspection: InspectionDetail = {
   aiModel: 'modelo-de-prueba',
 }
 export const page: InspectionPage = {
-  content: [inspection],
+  content: [
+    {
+      ...inspection,
+      decisionAvailability: 'NOT_REGISTERED',
+      decisionStatus: null,
+    },
+  ],
   page: 0,
   size: 10,
   totalElements: 1,

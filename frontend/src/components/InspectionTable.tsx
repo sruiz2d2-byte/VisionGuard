@@ -5,6 +5,7 @@ import { formatDate } from '../utils/format'
 import { StatusBadge, SeverityBadge } from './Badges'
 import { InspectionImage } from './InspectionImage'
 import { ReportDownloadButton } from './ReportDownloadButton'
+import { DecisionBadge } from './DecisionBadge'
 
 export function InspectionTable({
   inspections,
@@ -25,6 +26,7 @@ export function InspectionTable({
             <th scope="col">Fecha y hora local</th>
             <th scope="col">Estado preliminar</th>
             <th scope="col">Gravedad</th>
+            <th scope="col">Decisión</th>
             <th scope="col">
               <span className="sr-only">Acciones</span>
             </th>
@@ -61,6 +63,12 @@ export function InspectionTable({
               </td>
               <td>
                 <SeverityBadge value={item.estimatedSeverity} />
+              </td>
+              <td>
+                <DecisionBadge
+                  availability={item.decisionAvailability}
+                  status={item.decisionStatus}
+                />
               </td>
               <td>
                 <div className="inspection-row-actions">

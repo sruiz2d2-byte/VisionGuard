@@ -13,6 +13,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface InspectionRepository extends JpaRepository<InspectionEntity, UUID>, JpaSpecificationExecutor<InspectionEntity> {
+    @Query(value = "select cast(inspection_id as varchar(36)) as \"inspectionId\", status from public.inspection_decisions where inspection_id in (:ids)", nativeQuery = true)
+    List<DecisionState> findDecisionStates(@Param("ids") List<UUID> ids);
+
+    interface DecisionState {
+        String getInspectionId();
+        String getStatus();
+    }
+
     @EntityGraph(attributePaths = "defects")
     @Query("select i from InspectionEntity i where i.id = :id")
     Optional<InspectionEntity> findDetailById(@Param("id") UUID id);

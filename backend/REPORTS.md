@@ -1,5 +1,11 @@
 # Informes, alertas y decisiones · Fases 6, 7, 8A y 8B
 
+## Integración de historial · Fase 8C
+
+La interfaz y pruebas manuales se documentan en [`../frontend/README.md`](../frontend/README.md). La única ampliación funcional del backend añade `decisionAvailability` y `decisionStatus` al DTO `InspectionSummary`. Los estados se leen para todos los UUID de la página con una consulta nativa agrupada; el servicio reutiliza `NotificationPolicy` para clasificar los registros sin ciclo. No hay consultas por fila ni carga de defectos: máximo tres sentencias por página incluyendo el COUNT cuando procede. No se modifican estadísticas, reglas, transiciones, correo, PDF ni migraciones 007/008/009.
+
+La suite completa pasa con Java 21: **402 pruebas**, sin fallos ni omisiones. La nueva prueba comprueba los estados/disponibilidades, conserva los resultados de IA y limita las consultas del historial. La fixture reducida de esta consulta solo se carga en H2; las pruebas de integridad del outbox siguen usando las definiciones completas. Se mantiene pendiente la verificación específica de concurrencia en PostgreSQL descrita en 8B.
+
 ## Automatización de decisiones · Fase 8B
 
 La fase 8B activa los ciclos creados en 8A, permite decisiones manuales y procesa vencimientos desde Spring Boot. React, PDF, hallazgos de IA y prompt no cambian. El prototipo sigue siendo local, sin autenticación ni publicación. Las descripciones históricas de 8A que aparecen después reflejan su alcance al cerrar esa etapa.
