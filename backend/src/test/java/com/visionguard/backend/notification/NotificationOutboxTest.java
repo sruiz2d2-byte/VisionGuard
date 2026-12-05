@@ -5,6 +5,8 @@ import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
 import com.visionguard.backend.dto.AnalysisResult.Severity;
 import com.visionguard.backend.dto.InspectionReport;
 import com.visionguard.backend.entity.InspectionEntity;
+import com.visionguard.backend.decision.InspectionDecisionService;
+import com.visionguard.backend.settings.AlertSettingsService;
 import com.visionguard.backend.report.ReportSettings;
 import com.visionguard.backend.repository.InspectionRepository;
 import com.visionguard.backend.service.*;
@@ -69,9 +71,13 @@ class NotificationOutboxTest {
     @Autowired Clock clock;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AlertSettingsService alertSettings;
+    @Autowired InspectionDecisionService decisions;
 
     @BeforeEach
     void resetDatabaseAndExternalMocks() {
+        jdbc.update("delete from public.inspection_decisions");
+        jdbc.update("delete from public.alert_settings");
         jdbc.update("delete from public.inspection_notifications");
         jdbc.update("delete from public.defects");
         jdbc.update("delete from public.inspections");
@@ -121,7 +127,7 @@ class NotificationOutboxTest {
     @Test
     void disabledAlertsNeverAccessOutboxAndDoNotBackfillOldInspections() {
         var disabled = new NotificationOutbox(jdbc, NotificationTestSupport.settings(Map.of("enabled", false)),
-                new NotificationPolicy(), inspections, clock);
+                new NotificationPolicy(), inspections, clock, alertSettings, decisions);
         UUID id = inspections.saveAndFlush(entity()).getId();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> disabled.enqueue(inspections.findById(id).orElseThrow()));
         assertThat(disabled.status(id).status()).isEqualTo(NotificationStatus.NONE);
@@ -149,7 +155,8 @@ class NotificationOutboxTest {
         worker.processPending();
         assertThat(outbox.status(id)).isEqualTo(new NotificationView(NotificationStatus.SENT, NOW));
         // El estado continúa visible aunque después se desactiven las alertas.
-        var disabled = new NotificationOutbox(jdbc, NotificationTestSupport.settings(Map.of("enabled", false)), new NotificationPolicy(), inspections, clock);
+        var disabled = new NotificationOutbox(jdbc, NotificationTestSupport.settings(Map.of("enabled", false)),
+                new NotificationPolicy(), inspections, clock, alertSettings, decisions);
         assertThat(disabled.status(id).status()).isEqualTo(NotificationStatus.SENT);
         worker.processPending();
         outbox.status(id);
@@ -291,7 +298,8 @@ class NotificationOutboxTest {
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = InspectionRepository.class)
     @Import({InspectionPersistenceService.class, InspectionQueryService.class, NotificationPolicy.class,
-            NotificationOutbox.class, NotificationMailService.class, NotificationWorker.class})
+            NotificationOutbox.class, NotificationMailService.class, NotificationWorker.class,
+            AlertSettingsService.class, InspectionDecisionService.class})
     static class LocalConfiguration {
         @Bean(destroyMethod = "shutdown")
         EmbeddedDatabase dataSource() throws Exception {
@@ -301,6 +309,11 @@ class NotificationOutboxTest {
             // Verifica las restricciones reales de la migración; RLS e índices parciales son específicos de PostgreSQL.
             var sql = Files.readString(Path.of("sql/007_inspection_notifications.sql"));
             new JdbcTemplate(database).execute(sql.substring(sql.indexOf("CREATE TABLE"), sql.indexOf("CREATE INDEX")).strip());
+            var decisionSql = Files.readString(Path.of("sql/008_inspection_decisions.sql"));
+            var tableDefinitions = decisionSql.substring(decisionSql.indexOf("CREATE TABLE"), decisionSql.indexOf("CREATE INDEX"));
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                    new org.springframework.core.io.ByteArrayResource(tableDefinitions.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                    .execute(database);
             return database;
         }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {

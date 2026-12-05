@@ -22,13 +22,19 @@ class AlertConfigurationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"from,invalid", "to,'one@test.example,two@test.example'", "smtp.host,''", "smtp.port,0",
+    @CsvSource({"from,invalid", "smtp.host,''", "smtp.port,0",
             "smtp.password,''", "frontend-base-url,javascript:alert(1)", "frontend-base-url,https://user:password@test.example",
             "frontend-base-url,https://test.example/?query=yes", "smtp.read-timeout-ms,0", "lease-seconds,1",
             "max-attempts,0", "batch-size,0", "poll-delay-ms,1"})
     void rejectsInvalidConfigurationOnlyWhenEnabled(String key, String value) {
         assertThatThrownBy(() -> NotificationTestSupport.settings(Map.of(key, value)))
                 .hasStackTraceContaining("Configuración de alertas inválida");
+    }
+
+    @Test
+    void recipientIsResolvedAndValidatedByPersistentSettingsRatherThanSmtpStartup() {
+        assertThat(NotificationTestSupport.settings(Map.of("to", "")).enabled()).isTrue();
+        assertThat(NotificationTestSupport.settings(Map.of("to", "invalid-fallback")).enabled()).isTrue();
     }
 
     @Test

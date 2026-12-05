@@ -1,6 +1,8 @@
 package com.visionguard.backend.notification;
 
 import com.visionguard.backend.entity.InspectionEntity;
+import com.visionguard.backend.decision.InspectionDecisionService;
+import com.visionguard.backend.settings.AlertSettingsService;
 import com.visionguard.backend.repository.InspectionRepository;
 import com.visionguard.backend.service.InspectionException;
 import org.slf4j.Logger;
@@ -25,24 +27,33 @@ public class NotificationOutbox {
     private final NotificationPolicy policy;
     private final InspectionRepository inspections;
     private final Clock clock;
+    private final AlertSettingsService alertSettings;
+    private final InspectionDecisionService decisions;
 
     public NotificationOutbox(JdbcTemplate jdbc, AlertProperties settings, NotificationPolicy policy,
-                              InspectionRepository inspections, Clock clock) {
+                              InspectionRepository inspections, Clock clock, AlertSettingsService alertSettings,
+                              InspectionDecisionService decisions) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.policy = policy;
         this.inspections = inspections;
         this.clock = clock;
+        this.alertSettings = alertSettings;
+        this.decisions = decisions;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(InspectionEntity inspection) {
         if (!settings.enabled() || !policy.requiresAlert(inspection.getPreliminaryStatus(), inspection.getEstimatedSeverity())) return;
+        var configured = alertSettings.forNewInspection();
+        var notificationId = UUID.randomUUID();
+        var now = clock.instant();
         jdbc.update("""
                 insert into public.inspection_notifications
                 (id, inspection_id, recipient, status, created_at, attempts)
                 values (?, ?, ?, 'PENDING', ?, 0)
-                """, UUID.randomUUID(), inspection.getId(), settings.to(), timestamp(clock.instant()));
+                """, notificationId, inspection.getId(), configured.recipient(), timestamp(now));
+        decisions.createWaiting(inspection.getId(), notificationId, configured.responseTimeoutSeconds(), now);
     }
 
     /** CAS de base de datos: solo el proceso que cambia la fila puede procesarla. */

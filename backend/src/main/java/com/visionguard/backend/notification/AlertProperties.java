@@ -28,7 +28,8 @@ public record AlertProperties(
                 valid = ("http".equals(base.getScheme()) || "https".equals(base.getScheme()))
                         && base.getHost() != null && base.getUserInfo() == null
                         && base.getQuery() == null && base.getFragment() == null
-                        && mailbox(from) && mailbox(to)
+                        // El destinatario se resuelve/valida en AlertSettingsService: la BD prevalece sobre EMAIL_TO.
+                        && mailbox(from)
                         && senderName != null && !senderName.isBlank() && !controls(senderName)
                         && smtp != null && smtp.host() != null && !smtp.host().isBlank() && !controls(smtp.host())
                         && smtp.port() > 0 && smtp.port() <= 65535

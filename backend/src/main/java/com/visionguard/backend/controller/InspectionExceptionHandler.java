@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,6 +23,11 @@ import jakarta.persistence.PersistenceException;
 
 @RestControllerAdvice
 public class InspectionExceptionHandler {
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ApiError> invalidJson() {
+        return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST_BODY", "El cuerpo JSON falta o tiene un formato no válido.");
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ResponseEntity<ApiError> invalidParameter() {
         return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "El tipo o el formato de un parámetro no es válido.");

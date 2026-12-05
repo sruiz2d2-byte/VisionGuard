@@ -1,6 +1,90 @@
-# Informes de inspección y alertas por correo · Fases 6 y 7
+# Informes, alertas y fundamentos de decisiones · Fases 6, 7 y 8A
+
+## Fundamentos de decisiones · Fase 8A
+
+Esta fase añade configuración global persistente y la creación/consulta de ciclos. **Todas las decisiones nuevas permanecen en `WAITING_NOTIFICATION`, incluso después de que SMTP acepte el correo.** No se activa ningún plazo, transición, acción de aceptación/rechazo ni Scheduler de vencimientos. El Scheduler de correo existente sigue funcionando. React, el prompt de OpenRouter, el contenido del correo y el PDF no cambian.
+
+### Configuración y captura por inspección
+
+`settings/AlertSettingsService` utiliza JDBC y el mismo datasource del outbox. Una fila global con `id = 1` guarda destinatario, plazo y fecha de actualización. Sin fila, GET devuelve el destinatario inicial de `EMAIL_TO` y **60 segundos**; la consulta no persiste nada. Tras el primer PUT válido, PostgreSQL prevalece sobre `EMAIL_TO`, incluso al reiniciar o cambiar/vaciar esa variable.
+
+El destinatario debe ser una sola dirección válida (hasta 320 caracteres), sin nombre visible, grupos, destinatarios múltiples ni controles. Se recortan espacios exteriores. Los plazos admitidos son exactamente `60`, `300`, `1800`, `3600`, `86400` y `259200` segundos. Se rechazan valores fraccionarios, negativos, no permitidos, ausentes o fuera de rango. La operación PUT guarda ambos valores atómicamente y admite dos primeras escrituras concurrentes sin duplicar el singleton.
+
+La validación SMTP de arranque sigue comprobando remitente, proveedor y tiempos; la validación del destinatario efectivo corresponde ahora al servicio de configuración. Si no hay configuración guardada y `EMAIL_TO` está vacío o no es válido, GET muestra ese valor inicial, pero no se permite crear un ciclo: `ALERT_SETTINGS_NOT_CONFIGURED`, HTTP 503. Se puede corregir con PUT sin cambiar credenciales SMTP. Ninguno de los nuevos endpoints devuelve contraseñas, servidor SMTP ni otras opciones privadas.
+
+`NotificationOutbox.enqueue` sigue aplicando `NotificationPolicy` y solo continúa si las alertas están habilitadas. Lee destinatario y plazo juntos, inserta la notificación con ese destinatario y llama a `InspectionDecisionService.createWaiting` con su UUID. Este método exige una transacción existente. JPA y JDBC participan en la misma transacción: inspección, defectos, notificación y decisión se confirman o revierten juntos. Cada inspección conserva su propia copia del plazo y el destinatario queda en la notificación. Un cambio de configuración solo afecta a las creaciones posteriores; no actualiza ciclos o correos pendientes anteriores.
+
+Las condiciones OR siguen siendo `DEFECTS_DETECTED`, `NOT_EVALUABLE` o gravedad `UNKNOWN`. La combinación de condiciones crea exactamente una notificación y una decisión. Una inspección `NO_VISIBLE_DEFECTS` con gravedad conocida no crea ciclo. Con alertas desactivadas no se consulta la configuración para crear inspecciones ni se crean ciclos automáticos. No se revisan datos anteriores para crearlos. Una notificación histórica pendiente puede enviarse normalmente sin que se le añada una decisión.
+
+### Migración manual y estructura
+
+Ejecutar manualmente [`sql/008_inspection_decisions.sql`](sql/008_inspection_decisions.sql), después de la migración 007 y antes de reanudar nuevas inspecciones con alertas habilitadas. Coordinar el despliegue deteniendo el backend mientras se instala el esquema. No hay ejecución automática ni cambios en `spring.jpa.hibernate.ddl-auto=none`.
+
+| Tabla | Campos |
+| --- | --- |
+| `public.alert_settings` | `id smallint` PK limitado a 1, `recipient varchar(320)`, `response_timeout_seconds integer` predeterminado 60, `updated_at timestamptz` |
+| `public.inspection_decisions` | `id uuid` PK, `inspection_id uuid` único con FK, `notification_id uuid` único, `status varchar(24)`, copia de `response_timeout_seconds integer`, `created_at`, `started_at`, `deadline_at`, `decided_at` como timestamps con zona horaria |
+
+Todas las fechas se representan con `Instant` en Java. La FK compuesta `(notification_id, inspection_id)` impide asociar una notificación de otra inspección. Para soportarla, el script añade únicamente una restricción UNIQUE `(id, inspection_id)` a `inspection_notifications`: PostgreSQL exige esa clave compuesta referenciada. Este cambio es de esquema; no modifica registros. No altera `inspections` ni `defects`, no elimina datos y no añade filas iniciales ni ciclos históricos.
+
+La base valida los cinco estados y los plazos permitidos. `WAITING_NOTIFICATION` exige fechas de inicio/límite/decisión nulas; `PENDING` exige inicio y límite sin decisión; los estados terminales `ACCEPTED`, `REJECTED` y `AUTO_REJECTED` exigen las tres fechas. El inicio no puede preceder a la creación; el límite debe ser inicio más el plazo capturado; la decisión no puede preceder al inicio y un rechazo automático no puede preceder al vencimiento. La aplicación de 8A solo inserta `WAITING_NOTIFICATION`: no expone operaciones que modifiquen estados. `DecisionStatus.isTerminal` identifica los tres estados terminales para la siguiente fase.
+
+Los índices parciales por `(deadline_at, id)` para `PENDING` y por `(created_at, id)` para `WAITING_NOTIFICATION` preparan las búsquedas futuras. Las referencias no usan borrados en cascada.
+
+Ambas tablas tienen RLS habilitado y revocación de acceso a `anon` y `authenticated`, sin políticas públicas. La migración debe ejecutarla el propietario/administrador con permisos DDL y de referencia a las tablas existentes. El rol JDBC necesita `USAGE` sobre `public`, `SELECT/INSERT/UPDATE` sobre `alert_settings` (el INSERT con ON CONFLICT también requiere esos permisos) y `SELECT/INSERT` sobre `inspection_decisions`, además de sus permisos actuales sobre inspecciones, defectos y outbox. Si no es propietario ni tiene `BYPASSRLS`, un administrador debe crear políticas exclusivamente para ese rol privado, con permisos de SELECT e INSERT/UPDATE según corresponda. No concederlas a `PUBLIC`, `anon` ni `authenticated`, ni desactivar RLS. No se requiere una secuencia: los UUID se generan en Java.
+
+Antes de usar la versión, verificar manualmente las tablas, restricciones, índices, RLS y permisos con el rol JDBC correspondiente. H2 comprueba las definiciones de tablas y sus restricciones en las pruebas; RLS e índices parciales siguen requiriendo comprobación en PostgreSQL. Antes de la migración, las nuevas consultas que requieren estas tablas devolverán el error de acceso a datos existente; no se ignora un esquema incompleto.
+
+### Contratos HTTP
+
+GET y PUT `/api/settings/alerts` responden HTTP 200, JSON y `Cache-Control: no-store`. PUT reemplaza ambos valores de negocio; no es un PATCH. Cuerpo y respuesta:
+
+```json
+{"recipient":"responsable@example.com","responseTimeoutSeconds":60}
+```
+
+El correo del ejemplo solo ilustra el contrato; no se carga en la base ni se utiliza para enviar. Valores inválidos producen HTTP 400 con `INVALID_ALERT_SETTINGS`. JSON ausente, ilegible o de tipos incompatibles produce HTTP 400 con `INVALID_REQUEST_BODY`. Los errores mantienen `{code,message,timestamp}` y no incorporan contenido recibido ni secretos.
+
+GET `/api/inspections/{uuid}/decision` responde HTTP 200, JSON y `Cache-Control: no-store`:
+
+```json
+{
+  "availability": "REGISTERED",
+  "decision": {
+    "id": "<UUID de decisión>",
+    "inspectionId": "<UUID de inspección>",
+    "notificationId": "<UUID de notificación>",
+    "status": "WAITING_NOTIFICATION",
+    "responseTimeoutSeconds": 60,
+    "createdAt": "<fecha ISO-8601 UTC>",
+    "startedAt": null,
+    "deadlineAt": null,
+    "decidedAt": null
+  }
+}
+```
+
+| Resultado | Respuesta |
+| --- | --- |
+| Ciclo existente | `availability: REGISTERED`, objeto `decision` completo |
+| Resultado de IA que no requiere decisión | `availability: NOT_REQUIRED`, `decision: null` |
+| Inspección que cumple la política pero no tiene ciclo | `availability: NOT_REGISTERED`, `decision: null` |
+| Inspección inexistente | HTTP 404, `INSPECTION_NOT_FOUND` |
+| UUID inválido | HTTP 400, `INVALID_INSPECTION_ID` |
+
+`NOT_REGISTERED` permite identificar inspecciones históricas sin ciclo y también las creadas con alertas desactivadas. No se afirma cuál de esas causas ocurrió: no hay metadatos históricos para distinguirlas. La clasificación usa el resultado original de IA y nunca crea registros al consultar. No existen endpoints para aceptar o rechazar.
+
+### Pruebas y continuación en 8B
+
+Las pruebas nuevas reutilizan el contexto JPA/JDBC del outbox con H2 y SMTP/PDF simulados. Cubren valores iniciales, persistencia, actualización concurrente, validación, captura inmutable de configuración, política OR, ausencia de ciclos, desactivación, unicidad, FK compuesta, fechas/estados, atomicidad y los tres endpoints. También comprueban que un correo nuevo enviado deja su decisión en `WAITING_NOTIFICATION` y que las notificaciones históricas siguen enviándose sin crear decisiones. Los estados futuros se prueban mediante fixtures SQL exclusivamente locales, sin implementar transiciones operativas.
+
+Resultado de 8A: **367 pruebas de backend correctas, sin fallos ni omisiones**, con Temurin **21.0.13.1**; incluye 60 nuevas pruebas de integración de decisiones y la suite anterior de notificaciones. `git diff --check` correcto. Se invocó Maven desde la distribución local con ajustes sin secretos en `target/decisions-test-settings.xml` y dependencias de la caché local; fue necesario ejecutarlo fuera del sandbox por el fallo de permisos de Java al cerrar recursos JAR. No se ejecutaron pruebas de frontend porque no se modificó. No se consultaron credenciales privadas, no se ejecutó la migración en Supabase y no se realizaron llamadas ni envíos reales. La etiqueta `v0.4.0` se conserva en `0781aa7`.
+
+Para continuar con 8B: enlazar la confirmación persistida `SENT`/`sent_at` con una transición atómica e idempotente `WAITING_NOTIFICATION → PENDING`, usando ese `sent_at` como inicio y la copia del plazo para calcular el límite. Recuperar también confirmaciones interrumpidas, sin activar plazos para notificaciones fallidas o inciertas ni generar ciclos retroactivos. Después implementar decisiones manuales y vencimientos con operaciones condicionales que impidan salir de estados terminales y resuelvan carreras entre acciones y Scheduler. No alterar el resultado preliminar original. Nada de ello se activa en 8A.
 
 ## Alertas automáticas · Fase 7
+
+Desde la fase 8A, el destinatario y el plazo se resuelven en la configuración persistente descrita arriba; `EMAIL_TO` solo proporciona el destinatario inicial. El resto del envío y del formato de correo descrito en esta sección se conserva.
 
 Spring Mail y su starter de pruebas ya estaban incluidos; no se añaden dependencias. La implementación usa `JavaMailSender` y `MimeMessageHelper`, según la [documentación oficial de Spring](https://docs.spring.io/spring-framework/reference/integration/email.html).
 
@@ -44,7 +128,7 @@ Todas las propiedades viven bajo `visionguard.alerts`. `application.properties` 
 | --- | --- | --- |
 | `EMAIL_ALERTS_ENABLED` | `enabled` | `false`; activar solo tras migración y revisión SMTP |
 | `EMAIL_FROM` | `from` | Vacío; dirección autorizada por el proveedor |
-| `EMAIL_TO` | `to` | Vacío; un único destinatario |
+| `EMAIL_TO` | `to` | Vacío; destinatario inicial mientras no exista configuración persistida |
 | `EMAIL_SENDER_NAME` | `sender-name` | `VisionGuard` |
 | `FRONTEND_BASE_URL` | `frontend-base-url` | `http://localhost:5173` |
 | `SMTP_HOST` | `smtp.host` | Vacío; servidor del proveedor |
@@ -62,7 +146,7 @@ Todas las propiedades viven bajo `visionguard.alerts`. `application.properties` 
 | `EMAIL_RETRY_DELAY_SECONDS` | `retry-delay-seconds` | `60`; espera multiplicada por el número de intento fallido |
 | `EMAIL_LEASE_SECONDS` | `lease-seconds` | `600`; al menos 60 y superior a la suma de los timeouts SMTP |
 
-Con alertas activas, el arranque valida direcciones únicas sin caracteres de control, host, puerto, credenciales cuando corresponda, URL HTTP(S) sin usuario/contraseña/query/fragmento y límites positivos. No prueba la conexión ni envía mensajes al arrancar. La validación propia no incorpora valores ni causas con secretos. Mantener los tiempos configurados por debajo de la reserva. SMTP usa las opciones estándar de Jakarta Mail y no depende de una API específica del proveedor. Para un servidor de captura local se puede desactivar autenticación y STARTTLS, solo en la configuración privada de prueba correspondiente.
+Con alertas activas, el arranque valida remitente sin caracteres de control, host, puerto, credenciales cuando corresponda, URL HTTP(S) sin usuario/contraseña/query/fragmento y límites positivos. Desde 8A, el destinatario efectivo se valida al crear el ciclo, después de resolver la configuración persistente. No prueba la conexión ni envía mensajes al arrancar. La validación propia no incorpora valores ni causas con secretos. Mantener los tiempos configurados por debajo de la reserva. SMTP usa las opciones estándar de Jakarta Mail y no depende de una API específica del proveedor. Para un servidor de captura local se puede desactivar autenticación y STARTTLS, solo en la configuración privada de prueba correspondiente.
 
 El enlace apunta a la ruta real de React: `{FRONTEND_BASE_URL}/inspecciones/{UUID}`. Admite una ruta base y elimina barras finales. Una URL `localhost` solo permite acceder desde el equipo correspondiente; desde otro equipo apunta a ese otro equipo. Esta fase no publica la aplicación ni añade autenticación.
 
