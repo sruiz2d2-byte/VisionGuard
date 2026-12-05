@@ -3,7 +3,7 @@ import { AnalysisProvider } from './components/AnalysisProvider'
 import { lazy, Suspense } from 'react'
 import { Loading } from './components/Feedback'
 import { AppLayout } from './layouts/AppLayout'
-import { ComingSoonPage } from './pages/ComingSoonPage'
+import { AssistantProvider } from './components/AssistantProvider'
 import { DetailPage } from './pages/DetailPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -16,30 +16,44 @@ const DashboardPage = lazy(() =>
     default: module.DashboardPage,
   })),
 )
+const AssistantPage = lazy(() =>
+  import('./pages/AssistantPage').then((module) => ({
+    default: module.AssistantPage,
+  })),
+)
 
 export default function App() {
   return (
     <BrowserRouter>
       <AnalysisProvider>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route
-              index
-              element={
-                <Suspense fallback={<Loading />}>
-                  <DashboardPage />
-                </Suspense>
-              }
-            />
-            <Route path="nueva-inspeccion" element={<NewInspectionPage />} />
-            <Route path="historial" element={<HistoryPage />} />
-            <Route path="inspecciones/:id" element={<DetailPage />} />
-            <Route path="reportes" element={<ReportsPage />} />
-            <Route path="configuracion" element={<SettingsPage />} />
-            <Route path="asistente" element={<ComingSoonPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
+        <AssistantProvider>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route
+                index
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <DashboardPage />
+                  </Suspense>
+                }
+              />
+              <Route path="nueva-inspeccion" element={<NewInspectionPage />} />
+              <Route path="historial" element={<HistoryPage />} />
+              <Route path="inspecciones/:id" element={<DetailPage />} />
+              <Route path="reportes" element={<ReportsPage />} />
+              <Route path="configuracion" element={<SettingsPage />} />
+              <Route
+                path="asistente"
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <AssistantPage />
+                  </Suspense>
+                }
+              />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </AssistantProvider>
       </AnalysisProvider>
     </BrowserRouter>
   )

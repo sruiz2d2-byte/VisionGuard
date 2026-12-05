@@ -88,7 +88,7 @@ async function requestResponse(
   return response
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await requestResponse(path, options)
   try {
     return (await response.json()) as T

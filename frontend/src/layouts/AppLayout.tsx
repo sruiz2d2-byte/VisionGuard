@@ -26,7 +26,6 @@ const navigation = [
     to: '/asistente',
     label: 'Asistente IA',
     icon: MessageSquareText,
-    soon: true,
   },
 ]
 
@@ -83,7 +82,7 @@ export function AppLayout() {
         </Link>
         <p className="nav-label">ESPACIO DE TRABAJO</p>
         <nav aria-label="Navegación principal">
-          {navigation.map(({ to, label, icon: Icon, soon }) => (
+          {navigation.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               end={to === '/'}
@@ -95,13 +94,6 @@ export function AppLayout() {
             >
               <Icon size={20} />
               <span>{label}</span>
-              {soon && (
-                <span
-                  className="soon-dot"
-                  title="Próximamente"
-                  aria-label="Próximamente"
-                />
-              )}
             </NavLink>
           ))}
         </nav>
