@@ -190,7 +190,7 @@ class InspectionDecisionIntegrationTest {
         verifyNoInteractions(reports, sender);
     }
 
-    @Test void settingsChangesOnlyAffectNewInspectionsAndSendingDoesNotStartDeadline() throws Exception {
+    @Test void settingsChangesOnlyAffectNewInspectionsAndSendingStartsCapturedDeadline() throws Exception {
         var first = save(PreliminaryStatus.DEFECTS_DETECTED, Severity.LOW);
         update("configured@visionguard.test", 300);
         var second = save(PreliminaryStatus.NOT_EVALUABLE, Severity.UNKNOWN);
@@ -204,8 +204,12 @@ class InspectionDecisionIntegrationTest {
         worker.processPending();
         assertThat(outbox.status(first).status()).isEqualTo(NotificationStatus.SENT);
         assertThat(outbox.status(second).status()).isEqualTo(NotificationStatus.SENT);
-        assertThat(decisions.find(first)).isEqualTo(firstSnapshot);
-        assertThat(decisions.find(second)).isEqualTo(secondSnapshot);
+        assertThat(decisions.find(first).decision().status()).isEqualTo(DecisionStatus.PENDING);
+        assertThat(decisions.find(first).decision().startedAt()).isEqualTo(NOW);
+        assertThat(decisions.find(first).decision().deadlineAt()).isEqualTo(NOW.plusSeconds(firstSnapshot.decision().responseTimeoutSeconds()));
+        assertThat(decisions.find(second).decision().status()).isEqualTo(DecisionStatus.PENDING);
+        assertThat(decisions.find(second).decision().startedAt()).isEqualTo(NOW);
+        assertThat(decisions.find(second).decision().deadlineAt()).isEqualTo(NOW.plusSeconds(secondSnapshot.decision().responseTimeoutSeconds()));
         var messages = ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender, times(2)).send(messages.capture());
         var recipients = messages.getAllValues().stream().map(message -> {

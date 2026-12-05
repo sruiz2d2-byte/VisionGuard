@@ -3,6 +3,7 @@ package com.visionguard.backend.notification;
 import com.visionguard.backend.service.InspectionException;
 import com.visionguard.backend.service.InspectionQueryService;
 import com.visionguard.backend.service.InspectionReportService;
+import com.visionguard.backend.decision.InspectionDecisionService;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,18 +24,20 @@ public class NotificationWorker {
     private final InspectionReportService reports;
     private final NotificationMailService mail;
     private final AlertProperties settings;
+    private final InspectionDecisionService decisions;
 
     public NotificationWorker(NotificationOutbox outbox, InspectionQueryService queries, InspectionReportService reports,
-                              NotificationMailService mail, AlertProperties settings) {
+                              NotificationMailService mail, AlertProperties settings, InspectionDecisionService decisions) {
         this.outbox = outbox;
         this.queries = queries;
         this.reports = reports;
         this.mail = mail;
         this.settings = settings;
+        this.decisions = decisions;
     }
 
     @Scheduled(fixedDelayString = "${visionguard.alerts.poll-delay-ms:10000}",
-            initialDelayString = "${visionguard.alerts.poll-delay-ms:10000}")
+            initialDelayString = "${visionguard.alerts.poll-delay-ms:10000}", scheduler = "notificationTaskScheduler")
     @Transactional(propagation = Propagation.NEVER)
     public void processPending() {
         if (!settings.enabled()) return;
@@ -63,7 +66,7 @@ public class NotificationWorker {
         }
         MimeMessage message;
         try {
-            message = mail.prepare(queries.detail(claim.inspectionId()), report, claim);
+            message = mail.prepare(queries.detail(claim.inspectionId()), report, claim, decisions.notificationTimeout(claim.id()));
         } catch (Exception ex) {
             outbox.failed(claim, Failure.MESSAGE_FAILED);
             return;

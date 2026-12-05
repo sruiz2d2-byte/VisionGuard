@@ -65,6 +65,8 @@ class NotificationMailServiceTest {
         assertThat(html.split("Abolladura", -1)).hasSize(2);
         assertThat(text).contains(detail.boxId(), detail.description(), "Gravedad general: Alta", "Total de defectos: 2",
                 "Ver inspección: http://localhost:5173/inspecciones/" + id, "Notificación automática");
+        assertThat(text).doesNotContain("Tiempo máximo de respuesta", "rechazada automáticamente");
+        assertThat(html).doesNotContain("Tiempo máximo de respuesta", "rechazada automáticamente");
         var pdf = parts.stream().filter(part -> mime(part, "application/pdf")).findFirst().orElseThrow();
         assertThat(pdf.getFileName()).isEqualTo("VisionGuard_safe.pdf");
         assertThat(pdf.getInputStream().readAllBytes()).isEqualTo(bytes);
@@ -107,6 +109,26 @@ class NotificationMailServiceTest {
                 .isEqualTo(NotificationOutbox.Failure.SMTP_UNCERTAIN);
         assertThat(mail.classifySmtpFailure(new MailSendException("secret")))
                 .isEqualTo(NotificationOutbox.Failure.SMTP_UNCERTAIN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"60,1 minuto", "300,5 minutos", "1800,30 minutos", "3600,1 hora", "86400,24 horas", "259200,3 días"})
+    void includesCapturedTimeoutInBothAlternativesWithoutInventingADeadline(int timeout, String label) throws Exception {
+        var detail = new InspectionDetail(id, "CAJA", Instant.parse("2026-12-04T18:00:00Z"), PreliminaryStatus.NOT_EVALUABLE,
+                List.of(), Severity.UNKNOWN, "Descripción original", List.of(), null, null);
+        var bytes = new byte[]{1, 2, 3};
+        var message = mail.prepare(detail, new InspectionReport(bytes, "original.pdf"), claim, timeout);
+        message.saveChanges();
+        var parts = flatten(message);
+        for (var type : List.of("text/plain", "text/html")) {
+            var body = parts.stream().filter(part -> mime(part, type)).findFirst().orElseThrow().getContent().toString();
+            assertThat(body).contains("Tiempo máximo de respuesta: " + label, "El plazo comienza cuando el servidor de correo acepta esta notificación",
+                    "rechazada automáticamente", "Consulta la inspección", "Ver inspección", "http://localhost:5173/inspecciones/" + id)
+                    .doesNotContain("Fecha límite", "deadline_at", ">Aceptar<", ">Rechazar<");
+        }
+        var pdf = parts.stream().filter(part -> mime(part, "application/pdf")).findFirst().orElseThrow();
+        assertThat(pdf.getFileName()).isEqualTo("original.pdf");
+        assertThat(pdf.getInputStream().readAllBytes()).isEqualTo(bytes);
     }
 
     private static boolean mime(Part part, String type) {

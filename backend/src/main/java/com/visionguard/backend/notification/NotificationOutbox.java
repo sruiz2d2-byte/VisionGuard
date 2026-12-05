@@ -95,7 +95,9 @@ public class NotificationOutbox {
 
     @Transactional
     public void sent(NotificationClaim claim) {
-        finish(claim, NotificationStatus.SENT, null, false);
+        if (finish(claim, NotificationStatus.SENT, null, false) == 1) {
+            decisions.activateForSent(claim.id());
+        }
     }
 
     @Transactional
@@ -104,7 +106,7 @@ public class NotificationOutbox {
                 failure.name(), failure.retryable);
     }
 
-    private void finish(NotificationClaim claim, NotificationStatus status, String error, boolean retryable) {
+    private int finish(NotificationClaim claim, NotificationStatus status, String error, boolean retryable) {
         var now = clock.instant();
         Instant retry = retryable && claim.attempts() < settings.maxAttempts()
                 ? now.plusSeconds(settings.retryDelaySeconds() * claim.attempts()) : null;
@@ -115,6 +117,7 @@ public class NotificationOutbox {
                 """, status.name(), status == NotificationStatus.SENT ? timestamp(now) : null,
                 timestamp(retry), error, claim.id(), claim.token());
         LOG.info("NOTIFICATION_RESULT id={} status={} errorCode={} recorded={}", claim.id(), status, error, changed == 1);
+        return changed;
     }
 
     /** Nunca devuelve SENDING a la cola: el servidor podría haber aceptado el correo antes del reinicio. */

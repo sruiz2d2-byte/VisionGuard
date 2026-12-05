@@ -1,8 +1,110 @@
-# Informes, alertas y fundamentos de decisiones · Fases 6, 7 y 8A
+# Informes, alertas y decisiones · Fases 6, 7, 8A y 8B
+
+## Automatización de decisiones · Fase 8B
+
+La fase 8B activa los ciclos creados en 8A, permite decisiones manuales y procesa vencimientos desde Spring Boot. React, PDF, hallazgos de IA y prompt no cambian. El prototipo sigue siendo local, sin autenticación ni publicación. Las descripciones históricas de 8A que aparecen después reflejan su alcance al cerrar esa etapa.
+
+### Confirmación SMTP y recuperación
+
+`NotificationOutbox.sent` primero confirma `SENT`/`sent_at` con el token de reserva existente. Solo si el UPDATE modifica una fila, llama a `InspectionDecisionService.activateForSent` en **la misma transacción**. La decisión asociada pasa condicionalmente de `WAITING_NOTIFICATION` a `PENDING`: `started_at = sent_at` y `deadline_at = sent_at + response_timeout_seconds`. El cálculo usa la copia de plazo de esa decisión, nunca la configuración global actual. Una repetición o un token inválido no cambia fechas ni estados. Si falla la activación, se revierte también el registro de `SENT`, su fecha y la liberación del token; el envío SMTP ya aceptado no se puede deshacer y se mantiene el manejo conservador de resultados inciertos del outbox.
+
+La generación de PDF y SMTP siguen fuera de cualquier transacción. El trabajador consulta únicamente el plazo capturado antes de construir el MIME, cierra esa consulta y realiza el envío como antes. `FAILED`, `UNCERTAIN`, `PENDING` y `SENDING` de notificación nunca activan un ciclo. Una notificación histórica sin decisión se puede enviar sin crear una decisión ni anunciar un plazo.
+
+En cada ciclo de procesamiento se recuperan decisiones existentes de 8A con notificación `SENT` y estado `WAITING_NOTIFICATION`, usando su `sent_at` original. Si su límite ya pasó, pueden rechazarse automáticamente en ese mismo ciclo. No se crean decisiones retroactivas, no se reenvían correos y no se modifican inspecciones históricas sin ciclo. Los estados terminales no se reactivan.
+
+### Reloj, bloqueos y vencimientos
+
+`DecisionDatabaseClock` consulta `SELECT clock_timestamp()` en PostgreSQL. A diferencia de `CURRENT_TIMESTAMP`, esta función refleja la hora real durante la ejecución, no el inicio de la transacción; véase la [documentación de fechas de PostgreSQL](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT).
+
+La solicitud manual adquiere primero `SELECT ... FOR UPDATE` sobre la decisión y **después** consulta el reloj PostgreSQL. Solo permite `ACCEPTED`/`REJECTED` si el estado sigue siendo `PENDING` y la hora efectiva es estrictamente anterior a `deadline_at`. Guarda esa misma muestra como `decided_at`. Dos solicitudes se serializan sobre la misma fila: la segunda observa el estado confirmado de la primera. Se aplican los [bloqueos de fila de PostgreSQL](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS), no bloqueos en memoria del backend ni el reloj del navegador.
+
+En el instante exacto del vencimiento o después, la solicitud materializa `AUTO_REJECTED`. El servicio devuelve un resultado normal para confirmar la transacción y solo entonces el controlador responde HTTP 409 con el estado actualizado. Así el rechazo automático no se revierte al devolver el conflicto. Los estados `ACCEPTED`, `REJECTED` y `AUTO_REJECTED` son terminales: ninguna operación manual ni programada los modifica.
+
+`DecisionScheduler` usa su propio ejecutor `decisionTaskScheduler`, separado del ejecutor SMTP `notificationTaskScheduler`. Procesa recuperaciones y vencimientos en transacciones cortas independientes. Un fallo en la recuperación no impide intentar los vencimientos. No depende de React ni de `EMAIL_ALERTS_ENABLED`: con alertas desactivadas sigue resolviendo ciclos anteriores y recuperando pendientes tras reiniciar el backend.
+
+Los vencimientos seleccionan únicamente `PENDING` con `deadline_at <=` hora PostgreSQL, ordenados por límite/UUID y con `FOR UPDATE SKIP LOCKED`. El índice parcial existente de 008 facilita esta consulta. Cada proceso reserva un lote distinto y vuelve a muestrear la hora después de los bloqueos para registrar la materialización real. `deadline_at` se conserva como instante efectivo del vencimiento; `decided_at` puede ser posterior por carga, reinicio o frecuencia del procesador. `WAITING_NOTIFICATION` nunca se rechaza por vencimiento antes de ser activado. Cada operación es condicional e idempotente y no envía correos adicionales.
+
+| Variable | Propiedad | Valor predeterminado |
+| --- | --- | --- |
+| `DECISION_POLL_DELAY_MS` | `visionguard.decisions.poll-delay-ms` | `1000`; espera entre ciclos terminados y antes del primero, mínimo 100 ms |
+| `DECISION_BATCH_SIZE` | `visionguard.decisions.batch-size` | `100`; máximo de filas por recuperación/vencimiento y ciclo, rango 1–1000 |
+
+### Contratos actualizados
+
+GET `/api/inspections/{uuid}/decision` conserva `availability` y `decision`, y añade `serverNow` en ISO-8601 UTC de PostgreSQL. La decisión incluye estado, duración capturada, `startedAt`, `deadlineAt`, `decidedAt`, identificadores y `createdAt`. `NOT_REQUIRED` y `NOT_REGISTERED` conservan `decision: null` y también incluyen `serverNow`. GET no crea ciclos ni materializa vencimientos: una decisión vencida puede seguir figurando como `PENDING` hasta la siguiente ejecución o solicitud manual.
+
+POST `/api/inspections/{uuid}/decision` acepta exclusivamente:
+
+```json
+{"status":"ACCEPTED"}
+```
+
+También acepta `REJECTED`. No acepta estados automáticos ni datos temporales del cliente. Un éxito responde HTTP 200 con la misma estructura que GET:
+
+```json
+{
+  "availability": "REGISTERED",
+  "decision": {
+    "id": "<UUID>", "inspectionId": "<UUID>", "notificationId": "<UUID>",
+    "status": "ACCEPTED", "responseTimeoutSeconds": 60,
+    "createdAt": "<fecha UTC>", "startedAt": "<fecha UTC>",
+    "deadlineAt": "<fecha UTC>", "decidedAt": "<hora PostgreSQL de decisión>"
+  },
+  "serverNow": "<hora PostgreSQL>"
+}
+```
+
+HTTP 409 para ciclo ausente, espera de notificación, estado terminal o vencimiento:
+
+```json
+{
+  "code": "DECISION_CONFLICT",
+  "message": "La decisión no está pendiente o su plazo ya venció.",
+  "timestamp": "<hora PostgreSQL>",
+  "current": {
+    "availability": "REGISTERED",
+    "decision": {
+      "id": "<UUID>", "inspectionId": "<UUID>", "notificationId": "<UUID>",
+      "status": "AUTO_REJECTED", "responseTimeoutSeconds": 60,
+      "createdAt": "<fecha UTC>", "startedAt": "<fecha UTC>",
+      "deadlineAt": "<fecha UTC>", "decidedAt": "<hora PostgreSQL de materialización>"
+    },
+    "serverNow": "<hora PostgreSQL>"
+  }
+}
+```
+
+Si no hay ciclo, `current` conserva `NOT_REQUIRED` o `NOT_REGISTERED` y decisión nula. Un UUID inválido devuelve HTTP 400/`INVALID_INSPECTION_ID`; inspección inexistente, HTTP 404/`INSPECTION_NOT_FOUND`; estado no permitido o ausente, HTTP 400/`INVALID_DECISION_STATUS`; JSON ilegible, HTTP 400/`INVALID_REQUEST_BODY`. Los endpoints responden con `Cache-Control: no-store`. La configuración GET/PUT de 8A se conserva sin cambios.
+
+### Correo y TLS
+
+El correo mantiene diseño, contenido original, asunto, PDF y botón «Ver inspección». Cuando existe decisión, HTML y texto plano añaden el plazo real capturado: «1 minuto», «5 minutos», «30 minutos», «1 hora», «24 horas» o «3 días», el aviso de rechazo automático y la instrucción de consultar la inspección. Explica que el plazo empieza cuando SMTP acepta la notificación; no inventa una fecha límite antes del envío ni añade botones de aceptación/rechazo. Para notificaciones sin decisión, no anuncia plazos. Los bytes, tipo MIME y nombre del PDF se conservan.
+
+SMTP añade `mail.smtp.ssl.checkserveridentity=true`. Se conservan autenticación, STARTTLS obligatorio cuando está habilitado, timeouts y depuración desactivada. No se leen ni modifican credenciales privadas para implementar o probar la fase.
+
+### Migración y permisos
+
+008 permanece **intacta**, pues ya fue aplicada. La nueva [`sql/009_inspection_decision_transitions.sql`](sql/009_inspection_decision_transitions.sql) se debe revisar y ejecutar manualmente: añade `CHECK` para exigir `decided_at < deadline_at` en estados manuales, además de las restricciones de 008. No actualiza ni elimina registros. Si existieran registros manuales incompatibles, la validación fallaría y se requiere revisión del administrador, sin corregirlos automáticamente.
+
+La migración conserva RLS y no crea permisos o políticas públicas. El rol JDBC ahora necesita `UPDATE` sobre `inspection_decisions` y la política privada de UPDATE correspondiente si no es propietario ni tiene BYPASSRLS, además de los permisos previos de SELECT/INSERT. El administrador debe verificarlo antes del despliegue. El esquema y datos reales no fueron modificados por las herramientas de desarrollo.
+
+### Verificación y límites de pruebas
+
+Las pruebas usan Java 21, H2 y servicios externos simulados. Cubren activación atómica, tokens, plazo capturado, fallos SMTP/PDF anteriores, aceptación/rechazo, límite exacto, 409 con rechazo persistido, terminales, recuperación 8A/reinicio, funcionamiento sin correo activo, hilo separado, reloj consultado después del bloqueo, competencia de solicitudes y procesadores, aviso MIME en los seis plazos, PDF intacto e identidad TLS. La consulta SQL del reloj se verifica expresamente; los relojes de las pruebas H2 son controlados.
+
+Resultado de 8B: **401 pruebas correctas, sin fallos ni omisiones**, ejecutando la suite completa con Temurin **21.0.13.1** (34 pruebas nuevas sobre las 367 de 8A). `git diff --check` correcto. Maven utilizó ajustes y caché locales sin secretos en `target`, fuera del sandbox para evitar el fallo de acceso a JAR del compilador. No se ejecutaron pruebas de frontend porque no se modificó. 008 permanece intacta y `v0.4.0` sigue apuntando a `0781aa7`. No se ejecutó 009 en un servidor real ni se realizaron llamadas a SMTP, OpenRouter o Storage reales.
+
+**Limitación:** no se ejecutaron pruebas contra PostgreSQL real. No hay binarios PostgreSQL disponibles y el motor Docker local no está iniciado. Las pruebas de bloqueo/concurrencia H2 son complementarias y **no verifican la semántica MVCC ni los bloqueos específicos de PostgreSQL**. No se utilizó Supabase ni se leyó configuración privada para suplir esa ausencia.
+
+Antes de pasar a un uso real, verificar en un PostgreSQL local aislado: dos POST opuestos simultáneos (un éxito y un conflicto), una solicitud bloqueada hasta después del vencimiento (409 con AUTO_REJECTED), dos procesadores de vencimiento (una única transición), competencia entre POST y Scheduler y recuperación de ciclos 8A con `sent_at` original. Aplicar allí las migraciones manualmente y usar solo fixtures y credenciales de prueba de ese entorno. No apuntar esas pruebas al proyecto Supabase real.
+
+### Continuación en 8C
+
+Construir el contador de React a partir de `serverNow` y `deadlineAt`, sin tratar el reloj del navegador como autoridad. Añadir aceptación/rechazo mediante POST y gestionar HTTP 409 mostrando `current`, refrescar estados y presentar los terminales. No deducir recepción o lectura del correo a partir de `SENT`. Antes, revisar/aplicar 009 y verificar permisos y concurrencia PostgreSQL en el entorno aislado. Esta fase no implementa componentes React ni modifica el PDF.
 
 ## Fundamentos de decisiones · Fase 8A
 
-Esta fase añade configuración global persistente y la creación/consulta de ciclos. **Todas las decisiones nuevas permanecen en `WAITING_NOTIFICATION`, incluso después de que SMTP acepte el correo.** No se activa ningún plazo, transición, acción de aceptación/rechazo ni Scheduler de vencimientos. El Scheduler de correo existente sigue funcionando. React, el prompt de OpenRouter, el contenido del correo y el PDF no cambian.
+Al cerrar 8A se añadió configuración global persistente y la creación/consulta de ciclos; las decisiones permanecían en `WAITING_NOTIFICATION` incluso después del envío. La sección 8B anterior documenta la activación, decisiones y vencimientos añadidos posteriormente. La configuración y creación atómica de 8A se conservan.
 
 ### Configuración y captura por inspección
 

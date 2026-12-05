@@ -314,6 +314,8 @@ class NotificationOutboxTest {
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new org.springframework.core.io.ByteArrayResource(tableDefinitions.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                     .execute(database);
+            var transitions = Files.readString(Path.of("sql/009_inspection_decision_transitions.sql"));
+            new JdbcTemplate(database).execute(transitions.substring(transitions.indexOf("ALTER TABLE"), transitions.indexOf("-- RLS")).strip());
             return database;
         }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
@@ -329,6 +331,11 @@ class NotificationOutboxTest {
         @Bean AlertProperties settings() { return NotificationTestSupport.settings(); }
         @Bean ReportSettings reportSettings() { return new ReportSettings("America/Mexico_City"); }
         @Bean Clock clock() { return mock(Clock.class); }
+        @Bean com.visionguard.backend.decision.DecisionDatabaseClock decisionDatabaseClock(Clock clock) {
+            return new com.visionguard.backend.decision.DecisionDatabaseClock(null) {
+                @Override public Instant now() { return clock.instant(); }
+            };
+        }
         @Bean InspectionReportService reports() { return mock(InspectionReportService.class); }
         @Bean JavaMailSender sender() { return mock(JavaMailSender.class); }
     }

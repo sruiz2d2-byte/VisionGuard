@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.jpa.hibernate.ddl-auto=none",
         "visionguard.alerts.enabled=false",
+        "visionguard.decisions.poll-delay-ms=86400000",
         "spring.sql.init.mode=always",
         "spring.sql.init.schema-locations=classpath:inspection-persistence-test.sql",
         "OPENROUTER_API_KEY=unit-test-token",

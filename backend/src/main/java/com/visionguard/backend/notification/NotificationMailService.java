@@ -44,6 +44,11 @@ public class NotificationMailService {
 
     public MimeMessage prepare(InspectionDetail inspection, InspectionReport report, NotificationClaim claim)
             throws MessagingException, UnsupportedEncodingException {
+        return prepare(inspection, report, claim, null);
+    }
+
+    public MimeMessage prepare(InspectionDetail inspection, InspectionReport report, NotificationClaim claim, Integer timeoutSeconds)
+            throws MessagingException, UnsupportedEncodingException {
         if (report == null || report.bytes() == null || report.bytes().length == 0) {
             throw new IllegalArgumentException("Reporte vacío.");
         }
@@ -84,11 +89,26 @@ public class NotificationMailService {
                 ? "Se identificaron posibles defectos visibles. Se requiere revisión humana para confirmar los hallazgos."
                 : "No se registraron defectos visibles, pero la gravedad no pudo determinarse. Se requiere revisión humana.";
         if (inspection.estimatedSeverity() == UNKNOWN) notice += " La gravedad general es desconocida.";
+        var duration = timeoutSeconds == null ? null : switch (timeoutSeconds) {
+            case 60 -> "1 minuto";
+            case 300 -> "5 minutos";
+            case 1800 -> "30 minutos";
+            case 3600 -> "1 hora";
+            case 86400 -> "24 horas";
+            case 259200 -> "3 días";
+            default -> throw new IllegalArgumentException("Plazo no permitido.");
+        };
+        var responseNotice = "El plazo comienza cuando el servidor de correo acepta esta notificación. "
+                + "Si no se registra una decisión dentro del plazo, la inspección será rechazada automáticamente. "
+                + "Consulta la inspección para registrar tu decisión.";
+        var responsePlain = duration == null ? "" : "\n\nTiempo máximo de respuesta: " + duration + ".\n" + responseNotice;
+        var responseHtml = duration == null ? "" : "<div style=\"padding:16px;border:1px solid #2563EB;margin:20px 0\">"
+                + "<p><strong>Tiempo máximo de respuesta: " + escape(duration) + ".</strong></p><p>" + escape(responseNotice) + "</p></div>";
         var plain = "VisionGuard\n" + title + "\n\n" + notice + "\n\n"
                 + "Caja: " + inspection.boxId() + "\nFecha y hora: " + date + "\nEstado preliminar: " + status
                 + "\nGravedad general: " + severity + "\nTotal de defectos: " + inspection.defects().size()
                 + "\nTipos de defectos: " + types + "\n\nDescripción general:\n" + inspection.description()
-                + "\n\nVer inspección: " + url + "\nReporte PDF adjunto.\n\nEvaluación preliminar asistida por IA"
+                + responsePlain + "\n\nVer inspección: " + url + "\nReporte PDF adjunto.\n\nEvaluación preliminar asistida por IA"
                 + "\nNotificación automática. Esta evaluación no constituye una decisión definitiva.";
         String accent = inspection.preliminaryStatus() == DEFECTS_DETECTED && inspection.estimatedSeverity() == HIGH
                 ? "#B91C1C" : inspection.preliminaryStatus() == NOT_EVALUABLE || inspection.estimatedSeverity() == UNKNOWN
@@ -102,6 +122,7 @@ public class NotificationMailService {
                 <tr><td><h1 style="font-size:22px;color:%s">%s</h1><p style="line-height:1.6">%s</p>
                 <table width="100%%" cellpadding="8" cellspacing="0" style="border:1px solid #CBD5E1;border-collapse:collapse">%s</table>
                 <h2 style="font-size:17px">Descripción general</h2><p style="line-height:1.6;white-space:pre-wrap">%s</p>
+                %s
                 <p style="margin:28px 0"><a href="%s" style="background:#2563EB;color:#FFFFFF;padding:14px 22px;text-decoration:none;border-radius:6px;display:inline-block">Ver inspección</a></p>
                 <p>Reporte PDF adjunto.</p></td></tr>
                 <tr><td style="border-top:1px solid #CBD5E1;color:#475569;font-size:12px;line-height:1.6">
@@ -110,7 +131,7 @@ public class NotificationMailService {
                 """.formatted(accent, escape(title), escape(notice),
                 row("Caja", inspection.boxId()) + row("Fecha y hora", date) + row("Estado preliminar", status)
                         + row("Gravedad general", severity) + row("Total de defectos", Integer.toString(inspection.defects().size()))
-                        + row("Tipos de defectos", types), escape(inspection.description()), escape(url));
+                        + row("Tipos de defectos", types), escape(inspection.description()), responseHtml, escape(url));
         helper.setText(plain, html);
         helper.addAttachment(report.filename(), new ByteArrayResource(report.bytes()), "application/pdf");
         message.setHeader("Auto-Submitted", "auto-generated");

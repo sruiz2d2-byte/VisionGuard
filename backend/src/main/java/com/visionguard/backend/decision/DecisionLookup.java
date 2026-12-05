@@ -1,5 +1,7 @@
 package com.visionguard.backend.decision;
 
-public record DecisionLookup(Availability availability, InspectionDecision decision) {
+import java.time.Instant;
+
+public record DecisionLookup(Availability availability, InspectionDecision decision, Instant serverNow) {
     public enum Availability { REGISTERED, NOT_REQUIRED, NOT_REGISTERED }
 }

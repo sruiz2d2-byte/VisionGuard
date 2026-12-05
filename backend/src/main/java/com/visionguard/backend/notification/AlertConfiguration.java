@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AlertProperties.class)
@@ -15,6 +16,15 @@ public class AlertConfiguration {
     @ConditionalOnProperty(name = "visionguard.alerts.enabled", havingValue = "true")
     @EnableScheduling
     static class EnabledAlerts {
+        @Bean
+        ThreadPoolTaskScheduler notificationTaskScheduler() {
+            var scheduler = new ThreadPoolTaskScheduler();
+            scheduler.setPoolSize(1);
+            scheduler.setThreadNamePrefix("visionguard-mail-");
+            scheduler.setRemoveOnCancelPolicy(true);
+            return scheduler;
+        }
+
         @Bean
         JavaMailSender alertMailSender(AlertProperties alerts) {
             var smtp = alerts.smtp();
@@ -28,6 +38,7 @@ public class AlertConfiguration {
             properties.setProperty("mail.smtp.auth", Boolean.toString(smtp.auth()));
             properties.setProperty("mail.smtp.starttls.enable", Boolean.toString(smtp.starttls()));
             properties.setProperty("mail.smtp.starttls.required", Boolean.toString(smtp.starttls()));
+            properties.setProperty("mail.smtp.ssl.checkserveridentity", "true");
             properties.setProperty("mail.smtp.connectiontimeout", Integer.toString(smtp.connectionTimeoutMs()));
             properties.setProperty("mail.smtp.timeout", Integer.toString(smtp.readTimeoutMs()));
             properties.setProperty("mail.smtp.writetimeout", Integer.toString(smtp.writeTimeoutMs()));

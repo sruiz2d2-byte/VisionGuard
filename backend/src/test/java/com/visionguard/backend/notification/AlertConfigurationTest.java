@@ -48,6 +48,7 @@ class AlertConfigurationTest {
             var sender = (JavaMailSenderImpl) context.getBean(JavaMailSender.class);
             assertThat(sender.getPort()).isEqualTo(587);
             assertThat(sender.getJavaMailProperties()).containsEntry("mail.smtp.starttls.required", "true")
+                    .containsEntry("mail.smtp.ssl.checkserveridentity", "true")
                     .containsEntry("mail.smtp.connectiontimeout", "5000").containsEntry("mail.smtp.timeout", "10000")
                     .containsEntry("mail.smtp.writetimeout", "10000").containsEntry("mail.debug", "false");
         });
