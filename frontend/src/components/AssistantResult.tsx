@@ -14,7 +14,7 @@ import {
   YAxis,
 } from 'recharts'
 import { ArrowUpRight } from 'lucide-react'
-import type { AssistantResponse } from '../types/assistant'
+import type { AssistantResponse, DocumentSource } from '../types/assistant'
 import { formatDate, formatNumber, formatPercent } from '../utils/format'
 import {
   defectLabels,
@@ -25,6 +25,7 @@ import {
 import { decisionLabels } from '../utils/decisions'
 import { DecisionBadge } from './DecisionBadge'
 import { SeverityBadge, StatusBadge } from './Badges'
+import { knowledgeApi, isDocumentSource } from '../services/knowledgeApi'
 
 const palette = [
   'var(--primary)',
@@ -63,23 +64,46 @@ export function AssistantResult({
           'autoRejected',
           'expiredDecisions',
         ]
-      : response.intent.startsWith('DEFECT')
-        ? ['totalInspections', 'distinctBoxes', 'totalDefects']
-        : [
-            'totalInspections',
-            'distinctBoxes',
-            'highSeverity',
-            'defectivePercentage',
-          ]
-  const metrics = response.metrics.filter((m) => preferred.includes(m.key))
+      : response.intent === 'DEFECT_COUNT'
+        ? ['totalDefects', 'totalInspections', 'distinctBoxes']
+        : response.intent === 'HYBRID_QUERY'
+          ? [
+              'totalInspections',
+              'distinctBoxes',
+              'totalDefects',
+              'highSeverity',
+              'defectivePercentage',
+            ]
+          : response.intent.startsWith('DEFECT')
+            ? ['totalInspections', 'distinctBoxes', 'totalDefects']
+            : [
+                'totalInspections',
+                'distinctBoxes',
+                'highSeverity',
+                'defectivePercentage',
+              ]
+  const metrics = preferred.flatMap((key) =>
+    response.metrics.filter((m) => m.key === key),
+  )
   return (
     <div className="assistant-result">
+      {response.sourceKind && response.sourceKind !== 'NONE' && !compact && (
+        <p className="assistant-period">
+          Fuentes:{' '}
+          {response.sourceKind === 'HYBRID'
+            ? 'Inspecciones y documentos'
+            : response.sourceKind === 'DOCUMENTS'
+              ? 'Documentos'
+              : 'Inspecciones'}
+        </p>
+      )}
       {response.period && (
         <p className="assistant-period">
           {response.period.label} · {response.period.timeZone}
         </p>
       )}
       <p className="assistant-answer">{response.answer}</p>
+      <DocumentSources sources={response.sources ?? []} />
       {metrics.length > 0 && (
         <dl className="assistant-metrics">
           {metrics.map((metric) => (
@@ -185,6 +209,72 @@ export function AssistantResult({
         </details>
       )}
     </div>
+  )
+}
+
+function SourceLink({ source }: { source: DocumentSource }) {
+  return (
+    <a
+      href={knowledgeApi.fileUrl(source.documentId, source.pageStart)}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {source.documentName} ·{' '}
+      {source.pageStart === source.pageEnd
+        ? `Página ${source.pageStart}`
+        : `Páginas ${source.pageStart}–${source.pageEnd}`}
+      <ArrowUpRight size={14} aria-hidden="true" />
+    </a>
+  )
+}
+
+function DocumentSources({ sources }: { sources: DocumentSource[] }) {
+  // Keep original positions: [n] in the answer always identifies sources[n - 1].
+  const valid = sources
+    .map((source, index) => ({ source, reference: index + 1 }))
+    .filter(({ source }) => isDocumentSource(source))
+  const groups = new Map<
+    string,
+    { source: DocumentSource; references: number[] }
+  >()
+  for (const { source, reference } of valid) {
+    const key = `${source.documentId}:${source.pageStart}:${source.pageEnd}`
+    const group = groups.get(key)
+    if (group) group.references.push(reference)
+    else groups.set(key, { source, references: [reference] })
+  }
+  if (!valid.length) return null
+  return (
+    <section className="assistant-sources" aria-label="Fuentes documentales">
+      <h3>Fuentes documentales</h3>
+      <ul className="assistant-source-references">
+        {[...groups.entries()].map(([key, { source, references }]) => (
+          <li key={key}>
+            <span>{references.map((n) => `[${n}]`).join(' ')} </span>
+            <SourceLink source={source} />
+          </li>
+        ))}
+      </ul>
+      <p className="assistant-evidence-notice">
+        Evidencia verificable en el PDF original.
+      </p>
+      <details className="assistant-evidence">
+        <summary>Ver evidencia documental</summary>
+        <ol className="assistant-evidence-passages">
+          {valid.map(({ source, reference }) => (
+            <li key={`${source.chunkId}:${reference}`} value={reference}>
+              <span>[{reference}] </span>
+              <SourceLink source={source} />
+              <blockquote>{source.excerpt}</blockquote>
+            </li>
+          ))}
+        </ol>
+        <small>
+          Si el visor no salta automáticamente, busca la página indicada en el
+          PDF.
+        </small>
+      </details>
+    </section>
   )
 }
 

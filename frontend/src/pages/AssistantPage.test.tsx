@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssistantProvider } from '../components/AssistantProvider'
 import { AssistantResult } from '../components/AssistantResult'
 import { assistantApi } from '../services/assistantApi'
+import { ApiError } from '../services/api'
 import {
   assistantResponse,
   relatedAssistantResponse,
@@ -56,6 +57,58 @@ beforeEach(() => {
   vi.spyOn(assistantApi, 'query').mockResolvedValue(assistantResponse)
 })
 describe('Asistente IA', () => {
+  it.each(['ASSISTANT_PROVIDER_TRUNCATED', 'RAG_PROVIDER_TRUNCATED'])(
+    'muestra el truncamiento %s sin reemplazarlo por un timeout',
+    async (code) => {
+      const message =
+        'El proveedor alcanzó el límite de tokens. No se usó la respuesta incompleta.'
+      vi.mocked(assistantApi.query).mockRejectedValue(
+        new ApiError(message, 502, code),
+      )
+      mount()
+      await ask()
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(
+        screen.queryByText(/superó el tiempo de espera/),
+      ).not.toBeInTheDocument()
+      expect(assistantApi.query).toHaveBeenCalledTimes(1)
+    },
+  )
+  it('permite 75 segundos y agota el plazo de la consulta completa a los 150 segundos', async () => {
+    vi.mocked(assistantApi.query).mockImplementation(
+      (_body, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        }),
+    )
+    mount()
+    await act(async () => {})
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(screen.getByLabelText('Pregunta al asistente'), {
+        target: { value: 'Consulta híbrida' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(75000)
+      })
+      expect(vi.mocked(assistantApi.query).mock.calls[0][1]?.aborted).toBe(false)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(75000)
+      })
+      expect(vi.mocked(assistantApi.query).mock.calls[0][1]?.aborted).toBe(true)
+      expect(
+        screen.getByText(
+          'La consulta completa superó el tiempo de espera de la aplicación. Puedes reintentar.',
+        ),
+      ).toBeInTheDocument()
+      expect(assistantApi.query).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('muestra bienvenida, resumen real, sugerencias y actualización manual', async () => {
     const user = userEvent.setup()
     mount()

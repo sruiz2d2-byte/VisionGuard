@@ -2,6 +2,7 @@ import { ApiError, request } from './api'
 import type { AssistantRequest, AssistantResponse } from '../types/assistant'
 import { defectLabels, severityLabels, statusLabels } from '../utils/labels'
 import { decisionLabels } from '../utils/decisions'
+import { isDocumentSource } from './knowledgeApi'
 
 const intents = [
   'INSPECTION_COUNT',
@@ -19,6 +20,8 @@ const intents = [
   'QUALITY_OVERVIEW',
   'CLARIFICATION',
   'OUT_OF_SCOPE',
+  'DOCUMENT_QUERY',
+  'HYBRID_QUERY',
 ]
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object'
@@ -39,6 +42,18 @@ const period = (v: unknown) =>
   text(v.timeZone)
 
 function checked(value: unknown): AssistantResponse {
+  if (
+    isObject(value) &&
+    ((value.sources !== undefined &&
+      (!Array.isArray(value.sources) ||
+        value.sources.length > 10 ||
+        !value.sources.every(isDocumentSource))) ||
+      (value.sourceKind !== undefined &&
+        !['INSPECTIONS', 'DOCUMENTS', 'HYBRID', 'NONE'].includes(
+          String(value.sourceKind),
+        )))
+  )
+    throw invalid()
   if (
     !isObject(value) ||
     !text(value.answer) ||

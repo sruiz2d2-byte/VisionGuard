@@ -74,6 +74,7 @@ class AssistantIntegrationTest {
         assertThat(metrics.get("totalDefects").intValueExact()).isEqualTo(3);
         var severe = new Filters(null, null, null, null, Type.TEAR, Severity.HIGH, List.of(), null);
         assertThat(data.execute(withFilters(Intent.DEFECT_COUNT, severe)).current().metrics().get("totalDefects").intValueExact()).isEqualTo(2);
+        assertThat(query(p).answer()).startsWith("Se contabilizaron 3 defectos individuales que coinciden con los filtros de defecto en 2 inspecciones de 2 identificadores de caja distintos.");
     }
     @Test void historicalUnknownIsNotAcceptedAndHasNoPercentage() {
         var result = query(withFilters(Intent.INSPECTION_SEARCH, new Filters("UNKNOWN", null, null, null, null, null, List.of(), null)));

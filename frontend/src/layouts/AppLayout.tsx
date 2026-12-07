@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Settings,
   X,
+  FileText,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAnalysis } from '../hooks/analysisContext'
@@ -22,6 +23,7 @@ const navigation = [
   { to: '/historial', label: 'Historial', icon: ClipboardList },
   { to: '/reportes', label: 'Reportes', icon: BarChart3 },
   { to: '/configuracion', label: 'Configuración', icon: Settings },
+  { to: '/documentos', label: 'Documentos', icon: FileText },
   {
     to: '/asistente',
     label: 'Asistente IA',

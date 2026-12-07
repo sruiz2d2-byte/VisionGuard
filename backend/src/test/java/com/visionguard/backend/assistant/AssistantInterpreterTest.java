@@ -68,10 +68,42 @@ class AssistantInterpreterTest {
     @Test void toleratesAnExactJsonFenceWithoutRequiringNativeSchemaSupport() {
         assertThat(interpreter.parsePlan("```json\n" + json() + "\n```").intent()).isEqualTo(Intent.INSPECTION_COUNT);
     }
+    @Test void acceptsLegacyClosedPlansWithoutTheOptionalKnowledgeField() {
+        assertThat(interpreter.parsePlan(json().replace(",\"knowledge\":null",""))).isEqualTo(AssistantIntegrationTest.plan(Intent.INSPECTION_COUNT));
+    }
+    @ParameterizedTest @EnumSource(value=Intent.class,names={"DOCUMENT_QUERY","HYBRID_QUERY","CLARIFICATION","OUT_OF_SCOPE"},mode=EnumSource.Mode.EXCLUDE)
+    void originalThirteenOperationsKeepTheirMeaningWithAbsentOptionalFields(Intent intent) {
+        var filters=intent==Intent.INSPECTION_DETAIL?new Filters("CAJA-006",null,null,null,null,null,List.of(),null):Filters.empty();
+        var expected=new Plan(intent,filters,new Dates(Range.THIS_WEEK,null,null,null),5,Presentation.SUMMARY);
+        var node=(tools.jackson.databind.node.ObjectNode)mapper.valueToTree(expected);
+        var compactFilters=(tools.jackson.databind.node.ObjectNode)node.path("filters");
+        for (String key:List.of("inspectionId","status","severity","defectType","defectSeverity","decisions","expired")) compactFilters.remove(key);
+        if (intent!=Intent.INSPECTION_DETAIL) compactFilters.remove("boxId");
+        var dates=(tools.jackson.databind.node.ObjectNode)node.path("dates");
+        dates.remove("days"); dates.remove("from"); dates.remove("to"); node.remove("knowledge");
+        assertThat(interpreter.parsePlan(mapper.writeValueAsString(node))).isEqualTo(expected);
+    }
+    @Test @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void diagnosticsUseOnlyConstantReasonsWithoutProviderContent(org.springframework.boot.test.system.CapturedOutput output) {
+        String invalid=json().replace("\"limit\":5","\"PRIVATE_FIELD\":\"PRIVATE_KEY PRIVATE_DOCUMENT\",\"limit\":5");
+        assertThatThrownBy(()->interpreter.parsePlan(invalid)).isInstanceOf(InspectionException.class);
+        assertThat(output.getAll()).contains("ASSISTANT_INVALID_PLAN reason=UNKNOWN_FIELD")
+                .doesNotContain("PRIVATE_FIELD","PRIVATE_KEY","PRIVATE_DOCUMENT");
+    }
+    @Test void documentPlanMayOmitUnusedFilterAndDocumentScopeFields() {
+        var p=interpreter.parsePlan("""
+                {"intent":"DOCUMENT_QUERY","filters":{},"dates":{"range":"ALL_TIME"},"limit":5,
+                 "presentation":"SUMMARY","followUp":false,"knowledge":{"query":"Criterios para roturas"}}
+                """);
+        assertThat(p.filters()).isEqualTo(Filters.empty());
+        assertThat(p.knowledge().documentIds()).isEmpty();
+        assertThat(p.dates()).isEqualTo(Dates.all());
+    }
     @Test void sendsOnlyTextAndStructuredContextWithoutAssistantFiguresOrNativeSchemaRequirements() {
         server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
                 .andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.model").value("openrouter/free"))
-                .andExpect(jsonPath("$.max_tokens").value(1200)).andExpect(jsonPath("$.response_format").doesNotExist())
+                .andExpect(jsonPath("$.max_tokens").value(2048)).andExpect(jsonPath("$.stream").value(false))
+                .andExpect(jsonPath("$.response_format").doesNotExist())
                 .andExpect(jsonPath("$.messages[0].role").value("system"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("999999"))))
                 .andRespond(withSuccess(envelope(json(), "stop"), MediaType.APPLICATION_JSON));
@@ -90,6 +122,109 @@ class AssistantInterpreterTest {
         server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
                 .andRespond(withSuccess(envelope(json(), reason), MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> interpreter.interpret(new Request("hola", null, null))).isInstanceOf(InspectionException.class);
+    }
+    @ParameterizedTest @ValueSource(strings={"{\"intent\":\"HYBRID_QUERY\",", "", "complete"})
+    void lengthIsTruncationEvenWhenContentLooksLikeValidJson(String partial) {
+        String content=partial.equals("complete")?json():partial;
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andExpect(jsonPath("$.stream").value(false))
+                .andRespond(withSuccess(envelope(content,"length"),MediaType.APPLICATION_JSON));
+        assertThatThrownBy(()->interpreter.interpret(new Request(AssistantHybridIntegrationTest.QUESTION,null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->{
+                    assertThat(e.code()).isEqualTo("ASSISTANT_PROVIDER_TRUNCATED");
+                    assertThat(e.status()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(e.getMessage()).contains("límite de tokens").doesNotContain("tiempo");
+                });
+    }
+    @Test void connectionFailureIsNotMisreportedAsTimeout() {
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andRespond(withException(new java.net.ConnectException("PRIVATE_HOST")));
+        assertThatThrownBy(()->interpreter.interpret(new Request("hola",null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->{
+                    assertThat(e.code()).isEqualTo("ASSISTANT_PROVIDER_ERROR");
+                    assertThat(e.getMessage()).doesNotContain("PRIVATE_HOST");
+                });
+    }
+    @Test @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void realLengthMetadataIsLoggedWithoutPrivateContent(org.springframework.boot.test.system.CapturedOutput output) {
+        String response=mapper.writeValueAsString(Map.of("id","gen-fixture-1200","usage",Map.of("completion_tokens",1200),
+                "choices",List.of(Map.of("finish_reason","length","message",Map.of("content","PRIVATE_RESPONSE")))));
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andRespond(withSuccess(response,MediaType.APPLICATION_JSON));
+        assertThatThrownBy(()->interpreter.interpret(new Request("PRIVATE_QUESTION",null,null))).isInstanceOf(InspectionException.class);
+        assertThat(output.getAll()).contains("stage=interpreter","httpStatus=200","generationId=gen-fixture-1200",
+                "finishReason=length","maxTokens=2048","completionTokens=1200","elapsedMs=")
+                .doesNotContain("PRIVATE_RESPONSE","PRIVATE_QUESTION");
+    }
+    @Test @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void incompleteJsonWithStopIsAJsonFailureNotTruncation(org.springframework.boot.test.system.CapturedOutput output) {
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andRespond(withSuccess(envelope("{\"intent\":\"HYBRID_QUERY\",","stop"),MediaType.APPLICATION_JSON));
+        assertThatThrownBy(()->interpreter.interpret(new Request("hola",null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->assertThat(e.code()).isEqualTo("ASSISTANT_INVALID_PLAN"));
+        assertThat(output.getAll()).contains("reason=PLAN_JSON");
+    }
+    @Test void unexpectedEventStreamIsRejectedWithoutTreatingItAsCompletedJson() {
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andExpect(jsonPath("$.stream").value(false))
+                .andRespond(withSuccess("data: {}\n\ndata: [DONE]\n\n",MediaType.TEXT_EVENT_STREAM));
+        assertThatThrownBy(()->interpreter.interpret(new Request("hola",null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->assertThat(e.code()).isEqualTo("ASSISTANT_INVALID_PLAN"));
+    }
+    @Test void tokenBudgetIsConfigurableAndStillBounded() {
+        limits.setMaxTokens(1500);
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andExpect(jsonPath("$.max_tokens").value(1500))
+                .andRespond(withSuccess(envelope(json(),"stop"),MediaType.APPLICATION_JSON));
+        assertThat(interpreter.interpret(new Request("hola",null,null)).intent()).isEqualTo(Intent.INSPECTION_COUNT);
+        assertThatThrownBy(()->limits.setMaxTokens(2501)).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void jdkHttpTimeoutIsReportedAsTimeout() {
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andRespond(withException(new java.net.http.HttpTimeoutException("PRIVATE_HOST")));
+        assertThatThrownBy(()->interpreter.interpret(new Request("hola",null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->assertThat(e.code()).isEqualTo("ASSISTANT_PROVIDER_TIMEOUT"));
+    }
+    @Test void springJdkBodyDeadlineIsRecognizedEvenWhenItOnlyClosesTheStream() {
+        var closed=new java.util.concurrent.CountDownLatch(1);
+        var body=new java.io.InputStream() {
+            @Override public int read() throws java.io.IOException {
+                try { closed.await(2,java.util.concurrent.TimeUnit.SECONDS); }
+                catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+                throw new java.io.IOException("closed");
+            }
+            @Override public void close() { closed.countDown(); }
+        };
+        var http=org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        @SuppressWarnings("unchecked") var response=(java.net.http.HttpResponse<java.io.InputStream>)org.mockito.Mockito.mock(java.net.http.HttpResponse.class);
+        org.mockito.Mockito.when(response.statusCode()).thenReturn(200);
+        org.mockito.Mockito.when(response.headers()).thenReturn(java.net.http.HttpHeaders.of(Map.of("Content-Type",List.of("application/json")),(key,value)->true));
+        org.mockito.Mockito.when(response.body()).thenReturn(body);
+        org.mockito.Mockito.when(http.<java.io.InputStream>sendAsync(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(response));
+        limits.setReadTimeout(Duration.ofMillis(100));
+        var factory=new org.springframework.http.client.JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(limits.getReadTimeout());
+        var client=RestClient.builder().baseUrl("https://openrouter.test/api/v1").requestFactory(factory).build();
+        var bounded=new AssistantInterpreter(client,limits,clock);
+        assertThatThrownBy(()->bounded.interpret(new Request("hola",null,null)))
+                .isInstanceOfSatisfying(InspectionException.class,e->assertThat(e.code()).isEqualTo("ASSISTANT_PROVIDER_TIMEOUT"));
+        assertThat(closed.getCount()).isZero();
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void dedicatedInterpreterModelOverridesSharedModelOnlyWhenConfigured(boolean dedicated) {
+        var runner=new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withBean("openRouterRestClient",RestClient.class,()->RestClient.create("https://openrouter.test/api/v1"))
+                .withBean(AssistantProperties.class,AssistantProperties::new)
+                .withBean(AssistantValidation.class,()->new AssistantValidation(limits))
+                .withBean(Clock.class,()->clock).withUserConfiguration(AssistantInterpreter.class)
+                .withPropertyValues("openrouter.model=shared/test");
+        if (dedicated) runner=runner.withPropertyValues("visionguard.assistant.model=stable/test");
+        runner.run(context->{
+            assertThat(context).hasNotFailed();
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(context.getBean(AssistantInterpreter.class),"model"))
+                    .isEqualTo(dedicated?"stable/test":"shared/test");
+        });
     }
     @Test void timeoutsAreControlledAndNeverFabricateAnAnswer() {
         server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))

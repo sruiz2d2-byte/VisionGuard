@@ -17,7 +17,7 @@ public final class AssistantContracts {
         INSPECTION_COUNT, INSPECTION_SEARCH, INSPECTION_DETAIL, INSPECTION_STATUS_BREAKDOWN,
         SEVERITY_BREAKDOWN, DEFECT_COUNT, DEFECT_TYPE_BREAKDOWN, DEFECT_SEARCH,
         DECISION_COUNT, DECISION_BREAKDOWN, DECISION_SEARCH, PERIOD_COMPARISON, QUALITY_OVERVIEW,
-        CLARIFICATION, OUT_OF_SCOPE
+        CLARIFICATION, OUT_OF_SCOPE, DOCUMENT_QUERY, HYBRID_QUERY
     }
     public enum Decision { WAITING_NOTIFICATION, PENDING, ACCEPTED, REJECTED, AUTO_REJECTED, NOT_REQUIRED, NOT_REGISTERED }
     public enum Range { ALL_TIME, TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, LAST_DAYS, CUSTOM }
@@ -29,7 +29,11 @@ public final class AssistantContracts {
     public record Dates(Range range, Integer days, LocalDate from, LocalDate to) {
         public static Dates all() { return new Dates(Range.ALL_TIME, null, null, null); }
     }
-    public record Plan(Intent intent, Filters filters, Dates dates, Integer limit, Presentation presentation, Boolean followUp) {
+    public record Knowledge(String query, List<UUID> documentIds) { }
+    public record Plan(Intent intent, Filters filters, Dates dates, Integer limit, Presentation presentation, Boolean followUp, Knowledge knowledge) {
+        public Plan(Intent intent, Filters filters, Dates dates, Integer limit, Presentation presentation, Boolean followUp) {
+            this(intent, filters, dates, limit, presentation, followUp, null);
+        }
         public Plan(Intent intent, Filters filters, Dates dates, Integer limit, Presentation presentation) {
             this(intent, filters, dates, limit, presentation, false);
         }
@@ -46,7 +50,16 @@ public final class AssistantContracts {
                                     String description, List<String> recommendations) { }
     public record Comparison(Period period, Map<String, BigDecimal> metrics, Map<String, Long> defects,
                              BigDecimal defectChangePercentage) { }
+    public enum SourceKind { INSPECTIONS, DOCUMENTS, HYBRID, NONE }
     public record Response(String answer, Intent intent, Visualization visualization, List<Metric> metrics,
                            List<RelatedInspection> relatedInspections, Filters appliedFilters, Period period,
-                           Context context, List<String> warnings, Comparison comparison, Instant generatedAt) { }
+                           Context context, List<String> warnings, Comparison comparison, Instant generatedAt,
+                           List<com.visionguard.backend.knowledge.KnowledgeContracts.Source> sources, SourceKind sourceKind) {
+        public Response(String answer, Intent intent, Visualization visualization, List<Metric> metrics,
+                        List<RelatedInspection> relatedInspections, Filters appliedFilters, Period period,
+                        Context context, List<String> warnings, Comparison comparison, Instant generatedAt) {
+            this(answer,intent,visualization,metrics,relatedInspections,appliedFilters,period,context,warnings,comparison,generatedAt,
+                    List.of(),intent==Intent.CLARIFICATION || intent==Intent.OUT_OF_SCOPE?SourceKind.NONE:SourceKind.INSPECTIONS);
+        }
+    }
 }

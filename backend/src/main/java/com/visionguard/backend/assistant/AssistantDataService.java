@@ -19,6 +19,8 @@ public class AssistantDataService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 15)
     public Data execute(Plan plan) {
         validation.plan(plan); // Defense in depth, including browser-supplied conversational context.
+        if (plan.intent()==Intent.DOCUMENT_QUERY || plan.intent()==Intent.HYBRID_QUERY || plan.intent()==Intent.OUT_OF_SCOPE || plan.intent()==Intent.CLARIFICATION)
+            throw AssistantValidation.invalid();
         if ((plan.intent() == Intent.INSPECTION_DETAIL && plan.filters().boxId() == null && plan.filters().inspectionId() == null)
                 || (plan.intent() == Intent.PERIOD_COMPARISON && plan.dates().range() == Range.ALL_TIME)) throw AssistantValidation.invalid();
         var period = periods.resolve(plan.dates());

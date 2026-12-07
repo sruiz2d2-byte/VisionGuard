@@ -39,6 +39,30 @@ public class AssistantAnswerService {
     private final Clock clock;
     public AssistantAnswerService(Clock clock) { this.clock = clock; }
 
+    /** Compact hybrid prose from the same validated read snapshot and structured metrics. */
+    public Response explainHybrid(Plan p, AssistantDataService.Data data) {
+        var result=explain(p,data);
+        var m=data.current().metrics();
+        String answer;
+        if (m.get("totalInspections").signum()==0) {
+            answer="No se encontraron inspecciones con los filtros y el periodo consultados (0 registros).";
+        } else {
+            String defect=p.filters().defectType()==null?"":" con "+switch(p.filters().defectType()) {
+                case TEAR -> "roturas";
+                case DENT -> "abolladuras";
+                case DEFORMATION -> "deformaciones";
+                case OPEN_PACKAGING -> "embalaje abierto";
+                case LABEL_ISSUE -> "problemas de etiqueta";
+            };
+            answer="En el periodo consultado se registraron "+number(m.get("totalInspections"))+" inspecciones"+defect
+                    +", correspondientes a "+number(m.get("distinctBoxes"))+" identificadores de caja distintos y "
+                    +number(m.get("totalDefects"))+" hallazgos individuales"
+                    +(p.filters().defectType()!=null || p.filters().defectSeverity()!=null?" que coinciden con los filtros de defecto":"")+".";
+        }
+        return new Response(answer,result.intent(),result.visualization(),result.metrics(),result.relatedInspections(),result.appliedFilters(),
+                result.period(),result.context(),result.warnings(),result.comparison(),result.generatedAt());
+    }
+
     public Response explain(Plan p, AssistantDataService.Data data) {
         var s = data.current();
         var m = s.metrics();
@@ -47,9 +71,15 @@ public class AssistantAnswerService {
         long total = m.get("totalInspections").longValueExact();
         if (total == 0) answer.append("No se encontraron inspecciones con los filtros y el periodo consultados. Todavía no hay información suficiente para extraer conclusiones.");
         else {
-            answer.append("Se registraron ").append(number(m.get("totalInspections"))).append(" inspecciones de ")
+            if (p.intent() == Intent.DEFECT_COUNT) {
+                answer.append("Se contabilizaron ").append(number(m.get("totalDefects"))).append(" defectos individuales");
+                if (p.filters().defectType() != null || p.filters().defectSeverity() != null)
+                    answer.append(" que coinciden con los filtros de defecto");
+                answer.append(" en ").append(number(m.get("totalInspections"))).append(" inspecciones de ")
+                        .append(number(m.get("distinctBoxes"))).append(" identificadores de caja distintos. ");
+            } else answer.append("Se registraron ").append(number(m.get("totalInspections"))).append(" inspecciones de ")
                     .append(number(m.get("distinctBoxes"))).append(" identificadores de caja distintos. ");
-            if (p.intent() == Intent.DEFECT_COUNT || p.intent() == Intent.DEFECT_TYPE_BREAKDOWN || p.intent() == Intent.DEFECT_SEARCH) {
+            if (p.intent() == Intent.DEFECT_TYPE_BREAKDOWN || p.intent() == Intent.DEFECT_SEARCH) {
                 answer.append("Se contabilizaron ").append(number(m.get("totalDefects"))).append(" defectos individuales en estas inspecciones");
                 if (p.filters().defectType() != null || p.filters().defectSeverity() != null)
                     answer.append(" (solo hallazgos que coinciden con el tipo y la gravedad de defecto solicitados)");
@@ -57,7 +87,7 @@ public class AssistantAnswerService {
             } else if (p.intent().name().startsWith("DECISION")) {
                 answer.append("Estados de decisión: ").append(describe(s.decisions())).append(". ");
                 answer.append("Plazos pendientes vencidos: ").append(number(m.get("expiredDecisions"))).append(". ");
-            } else {
+            } else if (p.intent() != Intent.DEFECT_COUNT) {
                 answer.append(number(m.get("defectiveInspections"))).append(" inspecciones presentaron defectos. ");
                 if (m.containsKey("defectivePercentage")) answer.append("Representan el ").append(number(m.get("defectivePercentage")))
                         .append(" % de ").append(number(m.get("evaluableInspections"))).append(" inspecciones evaluables; se excluye NOT_EVALUABLE del denominador. ");

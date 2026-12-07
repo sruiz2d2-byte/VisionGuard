@@ -1,5 +1,7 @@
 # Asistente de control de calidad — fase 9
 
+La fase 10 amplía este mismo asistente con manuales PDF y consultas DOCUMENT_QUERY/HYBRID_QUERY. Ver [RAG.md](RAG.md) para configuración, migración manual, seguridad y pruebas. Las 13 consultas estructuradas y `/overview` conservan su comportamiento y no necesitan RAG habilitado. La respuesta añade opcionalmente `sources` y `sourceKind`; el contexto admite `plan.knowledge`. Las referencias a RAG como funcionalidad futura más abajo describen el estado histórico de la fase 9.
+
 Implementación integrada en `feature/ai-assistant`. No requiere migraciones, tablas adicionales, cambios de RLS ni nuevas dependencias. Reutiliza `inspections`, `defects` e `inspection_decisions`. No modifica el análisis visual, sus prompts, Storage, PDF, SMTP, outbox ni decisiones.
 
 ## Arquitectura
@@ -8,7 +10,7 @@ Implementación integrada en `feature/ai-assistant`. No requiere migraciones, ta
 
 - **AssistantContracts**: contrato cerrado de solicitudes, planes, contexto y respuestas estructuradas.
 - **AssistantProperties / AssistantValidation**: límites configurables y validación del navegador y del proveedor.
-- **AssistantInterpreter**: prompt de interpretación independiente del prompt visual. Usa el cliente existente con las mismas credenciales y `openrouter.model`, pero con su propio transporte y timeout. Envía texto, preguntas recientes acotadas y contexto estructurado; nunca fotografías, listas de registros ni resultados históricos del asistente. No exige JSON Schema nativo, por lo que admite `openrouter/free` cuando el modelo elegido sigue el contrato. Valida JSON, duplicados, campos desconocidos, tipos, enums y restricciones semánticas. Un JSON inválido no ejecuta consultas.
+- **AssistantInterpreter**: prompt de interpretación independiente del prompt visual. Usa el cliente existente con las mismas credenciales; `visionguard.assistant.model` permite fijar su modelo sin alterar el análisis visual. Si no se configura, conserva `openrouter.model`. Tiene transporte y timeout propios. Envía texto, preguntas recientes acotadas y contexto estructurado; nunca fotografías, listas de registros ni resultados históricos del asistente. No exige JSON Schema nativo, por lo que admite `openrouter/free` cuando el modelo elegido sigue el contrato. Valida JSON, duplicados, campos desconocidos, tipos, enums y restricciones semánticas. Un JSON inválido no ejecuta consultas.
 - **AssistantPeriods**: fechas naturales en `America/Mexico_City`, semanas de lunes a domingo y rangos `[from, toExclusive)`.
 - **AssistantDataService**: transacción corta, de solo lectura, `REPEATABLE_READ`, máximo 15 s. La llamada al proveedor ocurre antes de abrirla.
 - **AssistantReadRepository**: únicamente plantillas `SELECT` constantes y parámetros JDBC. `EXISTS` evita multiplicar inspecciones con varios defectos; los hallazgos se cuentan en una agregación separada. Gráficas y agrupaciones adicionales se consultan solo cuando se necesitan. Las tarjetas usan una consulta limitada y una consulta conjunta de tipos de defecto, sin N+1 y sin imágenes.
@@ -97,7 +99,7 @@ El navegador devuelve el último `context` en cada consulta. Si el intérprete i
 
 `/asistente` reemplaza la pantalla «Próximamente»; menú y rutas existentes se conservan. `AssistantPage` carga de forma diferida y muestra bienvenida, seis preguntas que envían consultas reales, resumen inicial, chat, estados de carga/error, reintento manual y Nueva conversación.
 
-Enter envía, Shift+Enter agrega línea, se respeta la composición IME. Un bloqueo inmediato evita envíos simultáneos. Las solicitudes se abortan al reiniciar o desmontar el proveedor; al desmontar la página se aborta el resumen. Los controladores y temporizadores se liberan y las respuestas de conversaciones anteriores se descartan.
+Enter envía, Shift+Enter agrega línea, se respeta la composición IME. Un bloqueo inmediato evita envíos simultáneos. Las solicitudes se abortan al reiniciar o desmontar el proveedor; al desmontar la página se aborta el resumen. Los controladores y temporizadores se liberan y las respuestas de conversaciones anteriores se descartan. El límite del cliente es ahora 150s para admitir el flujo híbrido.
 
 `AssistantResult` representa métricas, filtros, periodos, comparaciones, gráficas Recharts y tarjetas con ruta `/inspecciones/:id`. Los UUID se validan en la capa HTTP del frontend; nunca se usa una URL del modelo. Los textos se renderizan como texto React, sin HTML ni Markdown ejecutable. Las tarjetas no descargan fotografías. Las gráficas tienen colores estables, variables de los temas existentes y datos textuales accesibles.
 
@@ -112,13 +114,16 @@ Valores por defecto, configurables con `visionguard.assistant.*` sin cambiar cre
 | max-related-inspections | 10; máximo absoluto 20 |
 | max-chart-points | 62; máximo absoluto 366 |
 | max-range-days | 3660 para rangos explícitos; ALL_TIME permite agregación histórica |
-| max-tokens | 1200; máximo absoluto 2500 |
+| model | Hereda openrouter.model; admite un modelo dedicado al intérprete |
+| max-tokens | 2048; rango permitido 300–2500 (antes 1200) |
 | read-timeout | 25s para OpenRouter; conexión 5s |
 | query-timeout | 8s por sentencia; transacción completa limitada a 15s |
 
-El cliente React limita preguntas a 2000 caracteres y aborta consultas a los 45s. Si se cambia el límite del servidor, conviene mantener coherente el de la UI. La entrada al proveedor está acotada por pregunta, contexto, tres preguntas históricas y presupuesto de salida. Respuestas del proveedor: máximo 32 KiB; JSON del plan: máximo 8000 caracteres. Tarjetas: descripción de hasta 800 caracteres y tres recomendaciones de hasta 500.
+El cliente React limita preguntas a 2000 caracteres y aborta la operación completa a los 150s. Este plazo no es el timeout de una llamada individual. Si se cambian límites del servidor, conviene mantener coherente el de la UI. La entrada al proveedor está acotada por pregunta, contexto, tres preguntas históricas y presupuesto de salida. Respuestas del proveedor: máximo 32 KiB; JSON del plan: máximo 8000 caracteres. Tarjetas: descripción de hasta 800 caracteres y tres recomendaciones de hasta 500.
 
-Errores de validación: 400. Plan malformado: 502. Timeout/conexión sin respuesta: 504. Modelo no disponible: 503. Límite del proveedor: 429. Otros errores del proveedor: 502. Errores de acceso a datos usan el manejador existente con mensaje controlado 503. No hay reintento automático ni éxito simulado cuando falla el proveedor. El resumen determinista puede seguir funcionando durante una indisponibilidad de OpenRouter.
+Errores de validación: 400. Plan malformado: 502. `finish_reason=length`: 502 `ASSISTANT_PROVIDER_TRUNCATED`, incluso si el contenido parece JSON válido. Un JSON incompleto con `stop` conserva `ASSISTANT_INVALID_PLAN` y el motivo `PLAN_JSON`. Timeout identificado por la causa o por agotamiento del plazo de transporte: 504 `ASSISTANT_PROVIDER_TIMEOUT`. Un fallo de conexión antes del plazo no se etiqueta como timeout: usa `ASSISTANT_PROVIDER_ERROR`. Modelo no disponible: 503. Límite del proveedor: 429. Otros errores del proveedor: 502. Errores de acceso a datos usan el manejador existente con mensaje controlado 503. No hay reintento automático ni éxito simulado cuando falla el proveedor. El resumen determinista puede seguir funcionando durante una indisponibilidad de OpenRouter.
+
+Cada consulta recibe un `queryId` generado en el backend. Los logs correlacionan las etapas `interpreter`, `embeddings` y `grounding`, el tiempo total y los metadatos seguros disponibles: HTTP, ID de generación con formato acotado, motivo de finalización de una lista cerrada, límite solicitado, tokens consumidos y duración. Nunca registran mensajes del proveedor, preguntas, documentos, planes ni credenciales. Los IDs permiten contrastar las llamadas con OpenRouter; un registro histórico sin correlación no demuestra el origen de un timeout de toda la operación.
 
 ## Pruebas y primera prueba real
 

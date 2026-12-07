@@ -21,6 +21,11 @@ const AssistantPage = lazy(() =>
     default: module.AssistantPage,
   })),
 )
+const DocumentsPage = lazy(() =>
+  import('./pages/DocumentsPage').then((module) => ({
+    default: module.DocumentsPage,
+  })),
+)
 
 export default function App() {
   return (
@@ -42,6 +47,14 @@ export default function App() {
               <Route path="inspecciones/:id" element={<DetailPage />} />
               <Route path="reportes" element={<ReportsPage />} />
               <Route path="configuracion" element={<SettingsPage />} />
+              <Route
+                path="documentos"
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <DocumentsPage />
+                  </Suspense>
+                }
+              />
               <Route
                 path="asistente"
                 element={

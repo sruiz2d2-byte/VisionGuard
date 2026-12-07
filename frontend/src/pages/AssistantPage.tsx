@@ -21,6 +21,8 @@ const suggestions = [
   '¿Cuántas inspecciones fueron rechazadas automáticamente?',
   'Compara esta semana con la anterior.',
   '¿Qué problemas predominan en nuestras cajas?',
+  '¿Qué criterios establecen los manuales sobre roturas?',
+  'Según los manuales, ¿qué revisar en las cajas con roturas esta semana?',
 ]
 
 export function AssistantPage() {

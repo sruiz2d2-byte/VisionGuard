@@ -17,6 +17,8 @@ export type AssistantIntent =
   | 'QUALITY_OVERVIEW'
   | 'CLARIFICATION'
   | 'OUT_OF_SCOPE'
+  | 'DOCUMENT_QUERY'
+  | 'HYBRID_QUERY'
 export type AssistantDecision =
   DecisionStatus | 'NOT_REQUIRED' | 'NOT_REGISTERED'
 export interface AssistantFilters {
@@ -50,6 +52,7 @@ export interface AssistantPlan {
   limit: number
   presentation: 'SUMMARY' | 'TREND' | 'RECOMMENDATIONS'
   followUp: boolean
+  knowledge?: { query: string; documentIds: string[] } | null
 }
 export interface AssistantContext {
   version: 1
@@ -97,6 +100,18 @@ export interface AssistantResponse {
     defectChangePercentage: number | null
   } | null
   generatedAt: string
+  sourceKind?: 'INSPECTIONS' | 'DOCUMENTS' | 'HYBRID' | 'NONE'
+  sources?: DocumentSource[]
+}
+export interface DocumentSource {
+  documentId: string
+  documentName: string
+  chunkId: string
+  pageStart: number
+  pageEnd: number
+  /** Complete original passage, never shortened for presentation. Array position is citation [n]. */
+  excerpt: string
+  sourceType: 'QUALITY_MANUAL'
 }
 export type AssistantChatMessage =
   | { role: 'user'; text: string }

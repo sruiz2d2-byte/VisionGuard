@@ -32,7 +32,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     active.current = controller
     setPending(true)
     setError(null)
-    const timer = window.setTimeout(() => controller.abort(), 45000)
+    const timer = window.setTimeout(() => controller.abort(), 150000)
     timeout.current = timer
     try {
       const response = await assistantApi.query(body, controller.signal)
@@ -47,7 +47,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       failed.current = body
       setError(
         controller.signal.aborted
-          ? 'La consulta tardó demasiado. Puedes reintentar.'
+          ? 'La consulta completa superó el tiempo de espera de la aplicación. Puedes reintentar.'
           : cause instanceof Error
             ? cause.message
             : 'No se pudo completar la consulta.',

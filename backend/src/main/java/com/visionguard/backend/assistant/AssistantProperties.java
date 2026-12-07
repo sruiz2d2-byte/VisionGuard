@@ -12,7 +12,7 @@ public class AssistantProperties {
     private int maxRelatedInspections = 10;
     private int maxChartPoints = 62;
     private int maxRangeDays = 3660;
-    private int maxTokens = 1200;
+    private int maxTokens = 2048;
     private Duration readTimeout = Duration.ofSeconds(25);
     private Duration queryTimeout = Duration.ofSeconds(8);
     public int getMaxQuestionLength() { return maxQuestionLength; }

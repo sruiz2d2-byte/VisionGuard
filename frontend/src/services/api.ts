@@ -35,7 +35,7 @@ export class DecisionConflictError extends ApiError {
   }
 }
 
-async function requestResponse(
+export async function requestResponse(
   path: string,
   options: RequestInit = {},
 ): Promise<Response> {

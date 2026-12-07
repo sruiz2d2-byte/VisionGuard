@@ -46,6 +46,10 @@ public class AssistantValidation {
         } else if (d.from() != null || d.to() != null) throw invalid();
         if (!p.followUp() && p.intent() == Intent.INSPECTION_DETAIL && f.inspectionId() == null && f.boxId() == null) throw invalid();
         if (!p.followUp() && p.intent() == Intent.PERIOD_COMPARISON && d.range() == Range.ALL_TIME) throw invalid();
+        if (p.knowledge()!=null && (p.knowledge().query()==null || p.knowledge().query().isBlank() || p.knowledge().query().length()>2000
+                || p.knowledge().documentIds()==null || p.knowledge().documentIds().size()>5
+                || p.knowledge().documentIds().stream().anyMatch(java.util.Objects::isNull)
+                || p.knowledge().documentIds().stream().distinct().count()!=p.knowledge().documentIds().size())) throw invalid();
         return p;
     }
     public static InspectionException invalid() {
