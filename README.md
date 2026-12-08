@@ -130,19 +130,79 @@ frontend/
 
 ## Capturas de pantalla
 
-No hay capturas versionadas disponibles para mostrar en GitHub. Existen artefactos locales de revisión en `backend/target`, carpeta ignorada por Git; deben revisarse antes de elegir imágenes para publicación. No se enlazan esos archivos temporales.
+Recorrido visual por VisionGuard en un entorno local. Las cifras y los estados corresponden al momento de cada captura. Selecciona una imagen para verla en su tamaño original.
 
-| Vista | Captura para publicación |
-| --- | --- |
-| Dashboard | Pendiente de incorporar |
-| Nueva inspección | Pendiente de incorporar |
-| Resultados de inspección | Pendiente de incorporar |
-| Historial | Pendiente de incorporar |
-| Reportes | Pendiente de incorporar |
-| Asistente IA | Pendiente de incorporar |
-| Gestión de documentos | Pendiente de incorporar |
+### Dashboard
 
-Al añadirlas, utilizar capturas de la aplicación, retirar datos sensibles y aclarar si muestran datos de demostración.
+Vista general de las inspecciones, con filtros por producto y periodo, indicadores de resultados preliminares y gráficas de evolución, tipos de defecto y gravedad estimada.
+
+<p align="center">
+  <a href="docs/screenshots/01-dashboard1.png"><img src="docs/screenshots/01-dashboard1.png" alt="Dashboard de VisionGuard: filtros e indicadores de inspecciones y defectos" width="900"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/01-dashboard2.png"><img src="docs/screenshots/01-dashboard2.png" alt="Dashboard de VisionGuard: evolución temporal y distribución por tipo de defecto y gravedad" width="900"></a>
+</p>
+
+### Nueva inspección
+
+Registro del tipo e identificador del producto y carga de su fotografía para el análisis visual asistido por IA. La vista incluye recomendaciones de captura y los límites de la evaluación preliminar.
+
+<p align="center">
+  <a href="docs/screenshots/02-nueva-inspeccion.png"><img src="docs/screenshots/02-nueva-inspeccion.png" alt="Nueva inspección de un cable USB con fotografía cargada y recomendaciones de captura" width="900"></a>
+</p>
+
+### Resultados del análisis
+
+Consulta de la fotografía original junto con el estado preliminar, la gravedad estimada, la evaluación general y las recomendaciones. El identificador de inspección y la fecha permiten relacionar el resultado con su registro.
+
+<p align="center">
+  <a href="docs/screenshots/03-resultado.png"><img src="docs/screenshots/03-resultado.png" alt="Resultado del análisis de un cable USB con defectos visibles, evaluación y recomendaciones" width="900"></a>
+</p>
+
+### Historial de inspecciones
+
+Listado de inspecciones con filtros de búsqueda, producto, fecha, estado preliminar y gravedad. Cada registro muestra la decisión de calidad y ofrece acceso al detalle y al informe PDF individual.
+
+<p align="center">
+  <a href="docs/screenshots/04-historial.png"><img src="docs/screenshots/04-historial.png" alt="Historial de inspecciones con resultados preliminares, decisiones y acceso al detalle y PDF" width="900"></a>
+</p>
+
+### Notificaciones por correo
+
+Alerta por correo con el resumen de los defectos detectados y la gravedad estimada. La segunda vista muestra el estado del envío en la aplicación y el plazo para aceptar o rechazar la inspección; la aceptación SMTP no confirma recepción ni lectura.
+
+<p align="center">
+  <a href="docs/screenshots/05-1Email.png"><img src="docs/screenshots/05-1Email.png" alt="Correo de VisionGuard con resumen de defectos detectados en un cable USB" width="900"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/05-2Email.png"><img src="docs/screenshots/05-2Email.png" alt="Detalle de inspección con correo enviado, cuenta regresiva y acciones de aceptación o rechazo" width="900"></a>
+</p>
+
+### Asistente IA con RAG
+
+Consultas en lenguaje natural sobre inspecciones y documentación técnica mediante RAG. Esta captura muestra una consulta sobre rechazos automáticos, con indicadores y filtros basados en registros de inspección; no muestra recuperación documental ni citas RAG.
+
+<p align="center">
+  <a href="docs/screenshots/05-3asistente-rag.png"><img src="docs/screenshots/05-3asistente-rag.png" alt="Asistente IA con respuesta sobre inspecciones rechazadas automáticamente e indicadores del historial" width="900"></a>
+</p>
+
+### Reportes consolidados
+
+Configuración de informes PDF por producto y periodo, con opciones para incluir gráficas, distribución de defectos y una tabla detallada de inspecciones antes de generar y descargar el reporte.
+
+<p align="center">
+  <a href="docs/screenshots/06-reportes.png"><img src="docs/screenshots/06-reportes.png" alt="Configuración de un reporte consolidado con selección de producto, periodo y contenido del PDF" width="900"></a>
+</p>
+
+### Gestión de documentos
+
+Carga e indexación de manuales PDF clasificados por producto para la consulta documental del asistente. El catálogo muestra documentos de demostración, su disponibilidad, número de páginas y acciones para consultar el original o eliminarlo.
+
+<p align="center">
+  <a href="docs/screenshots/07-documentos.png"><img src="docs/screenshots/07-documentos.png" alt="Gestión de manuales PDF de demostración con clasificación por producto y estado de disponibilidad" width="900"></a>
+</p>
 
 ## Instalación y ejecución local
 
