@@ -283,4 +283,24 @@ class ReportSummaryCardsTest {
         var output = new ByteArrayOutputStream(); ImageIO.write(image, "png", output);
         return new InspectionImage(output.toByteArray(), "image/png");
     }
+
+    @ParameterizedTest @EnumSource(PreliminaryStatus.class)
+    void usbSummaryRendersAllSixCategoriesAndProductSpecificEmptyStateIcons(PreliminaryStatus status) throws Exception {
+        var original=inspection(status,status==PreliminaryStatus.NOT_EVALUABLE?Severity.UNKNOWN:status==PreliminaryStatus.NO_VISIBLE_DEFECTS?Severity.NONE:Severity.HIGH,null);
+        var defects=status==PreliminaryStatus.DEFECTS_DETECTED?com.visionguard.backend.product.ProductType.USB_CABLE.defects().stream().sorted()
+                .map(type->new DefectDto(type,Severity.HIGH,"Cable","Daño visible")).toList():List.<DefectDto>of();
+        var data=new InspectionDetail(original.inspectionId(),"USB-ALL",original.analyzedAt(),status,defects,original.estimatedSeverity(),
+                "Evaluación visual de cable USB",List.of("Revisión humana"),null,"mock/vision",com.visionguard.backend.product.ProductType.USB_CABLE);
+        var cards=ReportSummaryCards.forInspection(data);
+        assertThat(cards).hasSize(status==PreliminaryStatus.DEFECTS_DETECTED?6:1);
+        assertThat(ReportSummaryCards.layout(cards.size(),WIDTH).positions()).hasSize(cards.size());
+        try(var document=Loader.loadPDF(render(data,null))) {
+            var text=new PDFTextStripper().getText(document);
+            assertThat(text).contains("Cable USB","USB-ALL");
+            for(var card:cards) assertThat(text).contains(card.label());
+            var output=Path.of("target/multi-product-report-preview"); Files.createDirectories(output);
+            Files.write(output.resolve("usb-"+status+".pdf"),render(data,null));
+            ImageIO.write(new PDFRenderer(document).renderImageWithDPI(document.getNumberOfPages()-1,96),"png",output.resolve("usb-"+status+".png").toFile());
+        }
+    }
 }

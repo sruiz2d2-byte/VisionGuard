@@ -1,5 +1,7 @@
 package com.visionguard.backend.controller;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.*;
 import com.visionguard.backend.service.InspectionImageService;
 import com.visionguard.backend.service.InspectionQueryParameters;
@@ -28,14 +30,19 @@ public class InspectionQueryController {
                                          @RequestParam(required = false) String preliminaryStatus,
                                          @RequestParam(required = false) String estimatedSeverity,
                                          @RequestParam(required = false) String from,
-                                         @RequestParam(required = false) String to) {
-        return queries.history(page, size, boxId, preliminaryStatus, estimatedSeverity, from, to);
+                                         @RequestParam(required = false) String to,
+                                         @RequestParam(required = false) String productType) {
+        ProductType.parse(productType);
+        return productType == null ? queries.history(page, size, boxId, preliminaryStatus, estimatedSeverity, from, to)
+                : queries.history(page, size, boxId, preliminaryStatus, estimatedSeverity, from, to, productType);
     }
 
     @GetMapping(value = "/stats", produces = MediaType.APPLICATION_JSON_VALUE)
     public InspectionStatsResponse stats(@RequestParam(required = false) String from,
-                                         @RequestParam(required = false) String to) {
-        return queries.stats(from, to);
+                                         @RequestParam(required = false) String to,
+                                         @RequestParam(required = false) String productType) {
+        ProductType.parse(productType);
+        return productType == null ? queries.stats(from, to) : queries.stats(from, to, productType);
     }
 
     @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)

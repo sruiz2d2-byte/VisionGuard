@@ -1,5 +1,7 @@
 package com.visionguard.backend.service;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.*;
 import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
 import com.visionguard.backend.dto.AnalysisResult.Severity;
@@ -44,9 +46,16 @@ public class InspectionQueryService {
 
     public InspectionPageResponse history(int page, int size, String boxId, String status, String severity,
                                            String from, String to) {
+        return history(page, size, boxId, status, severity, from, to, null);
+    }
+    public InspectionPageResponse history(int page, int size, String boxId, String status, String severity,
+                                         String from, String to, String productType) {
+        var product = ProductType.parse(productType);
         var filter = InspectionQueryParameters.history(page, size, boxId, status, severity, from, to);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "analyzedAt", "id"));
-        var result = inspections.findAll(specification(filter), pageable);
+        var spec = specification(filter);
+        if (product != null) spec = spec.and((root, query, builder) -> builder.equal(root.get("productType"), product));
+        var result = inspections.findAll(spec, pageable);
         // Una consulta adicional para toda la página; no se accede a defects ni hay consultas por fila.
         Map<UUID, DecisionStatus> decisions = result.isEmpty() ? Map.of()
                 : inspections.findDecisionStates(result.getContent().stream().map(InspectionEntity::getId).toList()).stream()
@@ -57,7 +66,7 @@ public class InspectionQueryService {
                 decisions.containsKey(i.getId()) ? DecisionLookup.Availability.REGISTERED
                         : notificationPolicy.requiresAlert(i.getPreliminaryStatus(), i.getEstimatedSeverity())
                         ? DecisionLookup.Availability.NOT_REGISTERED : DecisionLookup.Availability.NOT_REQUIRED,
-                decisions.get(i.getId()))).toList();
+                decisions.get(i.getId()), i.getProductType())).toList();
         return new InspectionPageResponse(content, page, size, result.getTotalElements(), result.getTotalPages(),
                 result.isFirst(), result.isLast());
     }
@@ -70,7 +79,7 @@ public class InspectionQueryService {
         return new InspectionDetail(inspection.getId(), inspection.getBoxId(), inspection.getAnalyzedAt(),
                 inspection.getPreliminaryStatus(), defectDtos, inspection.getEstimatedSeverity(),
                 inspection.getDescription(), List.copyOf(inspection.getRecommendations()),
-                inspection.getImagePath(), inspection.getAiModel());
+                inspection.getImagePath(), inspection.getAiModel(), inspection.getProductType());
     }
 
     /** Devuelve un valor independiente de JPA antes de llamar a Storage. */
@@ -86,18 +95,23 @@ public class InspectionQueryService {
     // Las tres agregaciones observan la misma instantánea sin bloquear la escritura de inspecciones.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InspectionStatsResponse stats(String from, String to) {
+        return stats(from, to, null);
+    }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public InspectionStatsResponse stats(String from, String to, String productType) {
+        var product = ProductType.parse(productType);
         var range = InspectionQueryParameters.dates(from, to);
         var byStatus = new EnumMap<PreliminaryStatus, Long>(PreliminaryStatus.class);
         var bySeverity = new EnumMap<Severity, Long>(Severity.class);
         var byType = new EnumMap<DefectDto.Type, Long>(DefectDto.Type.class);
         for (var status : PreliminaryStatus.values()) { byStatus.put(status, 0L); }
         for (var severity : Severity.values()) { bySeverity.put(severity, 0L); }
-        for (var type : DefectDto.Type.values()) { byType.put(type, 0L); }
-        for (var count : inspections.countByStatusAndSeverity(range.from(), range.to())) {
+        for (var type : DefectDto.Type.values()) { if (product == null || product.defects().contains(type)) byType.put(type, 0L); }
+        for (var count : (product == null ? inspections.countByStatusAndSeverity(range.from(), range.to()) : inspections.countByStatusAndSeverity(range.from(), range.to(), product.name()))) {
             byStatus.merge(PreliminaryStatus.valueOf(count.getPreliminaryStatus()), count.getTotal(), Long::sum);
             bySeverity.merge(Severity.valueOf(count.getEstimatedSeverity()), count.getTotal(), Long::sum);
         }
-        for (var count : defects.countByType(range.from(), range.to())) {
+        for (var count : (product == null ? defects.countByType(range.from(), range.to()) : defects.countByType(range.from(), range.to(), product.name()))) {
             byType.put(DefectDto.Type.valueOf(count.getType()), count.getTotal());
         }
         long clean = byStatus.get(PreliminaryStatus.NO_VISIBLE_DEFECTS);
@@ -107,7 +121,7 @@ public class InspectionQueryService {
         var percentage = evaluable == 0 ? BigDecimal.ZERO.setScale(2)
                 : BigDecimal.valueOf(damaged).multiply(BigDecimal.valueOf(100))
                 .divide(BigDecimal.valueOf(evaluable), 2, RoundingMode.HALF_UP);
-        var daily = inspections.countDaily(range.from(), range.to()).stream()
+        var daily = (product == null ? inspections.countDaily(range.from(), range.to()) : inspections.countDaily(range.from(), range.to(), product.name())).stream()
                 // ISO evita que un JDBC DATE sea reinterpretado con la zona horaria de la JVM.
                 .map(count -> new InspectionStatsResponse.DailyCount(LocalDate.parse(count.getDay()), count.getTotal())).toList();
         return new InspectionStatsResponse(clean + damaged + unknown, clean, damaged, unknown,

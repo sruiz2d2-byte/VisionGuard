@@ -77,7 +77,18 @@ class RetrievalAndGroundingTest {
     @Test void missingMigrationOrDatabaseFailureReturnsUsefulErrorWithoutSqlOrSecrets() {
         when(repository.hasReady(anyList())).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("jdbc:private secret"));
         assertThatThrownBy(()->new DocumentRetrievalService(settings,repository,embeddings).retrieve("criterios",List.of()))
-                .hasMessageContaining("migración 010").hasMessageNotContaining("jdbc:").hasMessageNotContaining("secret");
+                .hasMessageContaining("migraciones 010 y 011").hasMessageNotContaining("jdbc:").hasMessageNotContaining("secret");
         verifyNoInteractions(embeddings,provider);
     }
+
+    @Test void absentUsbManualSkipsEmbeddingsEvenWhenBoxManualExists() {
+        when(repository.hasReady(anyList())).thenReturn(true);
+        when(repository.hasReady(anyList(),eq(com.visionguard.backend.product.ProductType.USB_CABLE))).thenReturn(false);
+        var result=new DocumentRetrievalService(settings,repository,embeddings).retrieveScoped("Manual USB",List.of(),com.visionguard.backend.product.ProductType.USB_CABLE);
+        assertThat(result.hasCompatibleManual()).isFalse();
+        assertThat(result.evidence()).isEmpty();
+        verifyNoInteractions(embeddings,provider);
+        verify(repository,never()).hasReady(anyList());
+    }
+
 }

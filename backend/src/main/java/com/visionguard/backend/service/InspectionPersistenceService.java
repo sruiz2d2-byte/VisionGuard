@@ -1,5 +1,7 @@
 package com.visionguard.backend.service;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.AnalysisResult;
 import com.visionguard.backend.entity.DefectEntity;
 import com.visionguard.backend.entity.InspectionEntity;
@@ -24,8 +26,15 @@ public class InspectionPersistenceService {
     /** La llamada externa ya terminó al entrar en esta transacción. */
     @Transactional
     public UUID save(String boxId, Instant analyzedAt, AnalysisResult analysis, String aiModel, String imagePath) {
+        return save(boxId, analyzedAt, analysis, aiModel, imagePath, ProductType.BOX);
+    }
+
+    @Transactional
+    public UUID save(String boxId, Instant analyzedAt, AnalysisResult analysis, String aiModel, String imagePath,
+                     ProductType productType) {
+        java.util.Objects.requireNonNull(productType).validate(analysis);
         var inspection = new InspectionEntity(boxId, analyzedAt, analysis.preliminaryStatus(),
-                analysis.estimatedSeverity(), analysis.description(), analysis.recommendations(), aiModel, imagePath);
+                analysis.estimatedSeverity(), analysis.description(), analysis.recommendations(), aiModel, imagePath, productType);
         for (var defect : analysis.defects()) {
             inspection.addDefect(new DefectEntity(defect.type(), defect.estimatedSeverity(),
                     defect.approximateLocation(), defect.description()));

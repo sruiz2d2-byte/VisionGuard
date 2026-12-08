@@ -1,5 +1,7 @@
 package com.visionguard.backend.assistant;
 
+import com.visionguard.backend.product.ProductType;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -40,7 +42,7 @@ public class AssistantReadRepository {
     public Snapshot read(Plan plan, Period period, boolean includeRelated) {
         Query q = filter(plan.filters(), period);
         var values = jdbc.queryForMap("""
-            select count(*) as total, count(distinct i.box_id) as boxes,
+            select count(*) as total, count(distinct (i.product_type || ':' || i.box_id)) as boxes,
               coalesce(sum(case when i.preliminary_status='DEFECTS_DETECTED' then 1 else 0 end),0) as damaged,
               coalesce(sum(case when i.preliminary_status<>'NOT_EVALUABLE' then 1 else 0 end),0) as evaluable,
               coalesce(sum(case when i.preliminary_status='NOT_EVALUABLE' then 1 else 0 end),0) as unevaluable,
@@ -60,6 +62,19 @@ public class AssistantReadRepository {
                         .divide(metrics.get("evaluableInspections"), 2, RoundingMode.HALF_UP));
         var defects = grouped("df.type", " join public.defects df on df.inspection_id=i.id ", q, defectMatch(plan.filters()));
         metrics.put("totalDefects", BigDecimal.valueOf(defects.stream().mapToLong(Point::value).sum()));
+        if (plan.intent() == Intent.PRODUCT_COMPARISON) {
+            for (var product : ProductType.values()) {
+                var f = plan.filters();
+                var scoped = new Filters(f.boxId(), f.inspectionId(), f.status(), f.severity(), f.defectType(), f.defectSeverity(), f.decisions(), f.expired(), product);
+                var counts = grouped("i.preliminary_status", "", filter(scoped, period), "");
+                long total = counts.stream().mapToLong(Point::value).sum();
+                long evaluable = counts.stream().filter(c -> !c.key().equals("NOT_EVALUABLE")).mapToLong(Point::value).sum();
+                long damaged = counts.stream().filter(c -> c.key().equals("DEFECTS_DETECTED")).mapToLong(Point::value).sum();
+                metrics.put("product_" + product.name(), BigDecimal.valueOf(total));
+                metrics.put("defective_" + product.name(), BigDecimal.valueOf(damaged));
+                if (evaluable > 0) metrics.put("percentage_" + product.name(), BigDecimal.valueOf(damaged * 100).divide(BigDecimal.valueOf(evaluable), 2, RoundingMode.HALF_UP));
+            }
+        }
         List<Point> daily = List.of();
         if (plan.presentation() == Presentation.TREND && period.from() != null && java.time.temporal.ChronoUnit.DAYS.between(
                 period.from().atZone(AssistantPeriods.ZONE).toLocalDate(),
@@ -89,6 +104,7 @@ public class AssistantReadRepository {
             where.append(" and i.analyzed_at >= :since");
             p.addValue("since", OffsetDateTime.ofInstant(period.from(), ZoneOffset.UTC));
         }
+        if (f.productType() != null) { where.append(" and i.product_type=:productType"); p.addValue("productType", f.productType().name()); }
         if (f.boxId() != null) { where.append(" and i.box_id=:boxId"); p.addValue("boxId", f.boxId()); }
         if (f.inspectionId() != null) { where.append(" and i.id=:id"); p.addValue("id", f.inspectionId()); }
         if (f.status() != null) { where.append(" and i.preliminary_status=:status"); p.addValue("status", f.status().name()); }
@@ -109,7 +125,7 @@ public class AssistantReadRepository {
     }
     private List<RelatedInspection> related(Query q, int limit) {
         q.params().addValue("maxRows", limit);
-        var rows = jdbc.query("select i.id, i.box_id, i.analyzed_at, i.preliminary_status, i.estimated_severity, "
+        var rows = jdbc.query("select i.id, i.box_id, i.product_type, i.analyzed_at, i.preliminary_status, i.estimated_severity, "
                 + "substring(i.description,1,800) as description, i.recommendations, " + DECISION + " as decision"
                 + BASE + q.where() + " order by i.analyzed_at desc, i.id desc limit :maxRows", q.params(),
                 (rs, row) -> new RelatedInspection(rs.getObject("id", UUID.class), rs.getString("box_id"),
@@ -117,7 +133,7 @@ public class AssistantReadRepository {
                         com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus.valueOf(rs.getString("preliminary_status")),
                         com.visionguard.backend.dto.AnalysisResult.Severity.valueOf(rs.getString("estimated_severity")),
                         Decision.valueOf(rs.getString("decision")), List.of(), rs.getString("description"),
-                        recommendations(rs.getString("recommendations"))));
+                        recommendations(rs.getString("recommendations")), ProductType.valueOf(rs.getString("product_type"))));
         if (rows.isEmpty()) return rows;
         var types = new HashMap<UUID, List<com.visionguard.backend.dto.DefectDto.Type>>();
         jdbc.query("select distinct inspection_id, type from public.defects where inspection_id in (:ids)",
@@ -127,7 +143,7 @@ public class AssistantReadRepository {
                 });
         return rows.stream().map(r -> new RelatedInspection(r.inspectionId(), r.boxId(), r.analyzedAt(),
                 r.preliminaryStatus(), r.estimatedSeverity(), r.decision(), List.copyOf(types.getOrDefault(r.inspectionId(), List.of())),
-                r.description(), r.recommendations())).toList();
+                r.description(), r.recommendations(), r.productType())).toList();
     }
     private List<String> recommendations(String json) {
         if (json == null || json.length() > 12000) return List.of();

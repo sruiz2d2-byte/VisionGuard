@@ -370,4 +370,30 @@ class InspectionDecisionIntegrationTest {
         try { if (!latch.await(10, TimeUnit.SECONDS)) throw new AssertionError("Timeout"); }
         catch (InterruptedException ex) { Thread.currentThread().interrupt(); throw new AssertionError(ex); }
     }
+
+    @ParameterizedTest @ValueSource(strings={"ACCEPTED","REJECTED","AUTO_REJECTED"})
+    void usbSharesOutboxAndDecisionCycleWithoutDuplicateDelivery(String finalState) throws Exception {
+        var usb = new AnalysisResult(PreliminaryStatus.DEFECTS_DETECTED,
+                List.of(new DefectDto(DefectDto.Type.EXPOSED_WIRES,Severity.HIGH,"Cable","Conductores visibles")),
+                Severity.HIGH,"Daño físico visible",List.of("Separar para revisión"));
+        var id = persistence.save("USB-ALERT",NOW,usb,"mock/vision",null,com.visionguard.backend.product.ProductType.USB_CABLE);
+        assertThat(count("inspection_decisions")).isEqualTo(1);
+        assertThat(count("inspection_notifications")).isEqualTo(1);
+        worker.processPending(); worker.processPending();
+        var pending=decisions.find(id).decision();
+        assertThat(pending.status()).isEqualTo(DecisionStatus.PENDING);
+        assertThat(pending.deadlineAt()).isEqualTo(NOW.plusSeconds(60));
+        if (finalState.equals("AUTO_REJECTED")) {
+            jdbc.update("update public.inspection_decisions set created_at=?,started_at=?,deadline_at=? where inspection_id=?",
+                    Timestamp.from(NOW.minusSeconds(120)),Timestamp.from(NOW.minusSeconds(120)),Timestamp.from(NOW.minusSeconds(60)),id);
+            assertThat(decisions.expirePending(10)).isEqualTo(1);
+            assertThat(decisions.expirePending(10)).isZero();
+        } else decisions.decide(id,finalState);
+        assertThat(decisions.find(id).decision().status().name()).isEqualTo(finalState);
+        var message=ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender,times(1)).send(message.capture());
+        assertThat(message.getValue().getSubject()).contains("Cable USB","USB-ALERT");
+        assertThat(count("inspection_decisions")).isEqualTo(1);
+    }
+
 }

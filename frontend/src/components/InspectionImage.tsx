@@ -65,13 +65,13 @@ export function InspectionImage({
             ? 'photo-trigger thumbnail-trigger'
             : 'photo-trigger original-trigger'
         }
-        aria-label={`Ampliar fotografía de la caja ${boxId}`}
+        aria-label={`Ampliar fotografía del producto ${boxId}`}
         onClick={() => setExpanded(true)}
       >
         <img
           key={attempt}
           src={inspectionsApi.imageUrl(id)}
-          alt={`Fotografía original de la caja ${boxId}`}
+          alt={`Fotografía original del producto ${boxId}`}
           className={thumbnail ? 'thumbnail' : 'inspection-photo'}
           loading={thumbnail ? 'lazy' : 'eager'}
           onError={() => setFailed(true)}

@@ -265,4 +265,37 @@ class OpenRouterServiceTest {
             assertThat(ex.getMessage()).doesNotContain("private-provider-details", "unit-test-token");
         });
     }
+
+    @ParameterizedTest
+    @ValueSource(strings={"INSULATION_DAMAGE","EXPOSED_WIRES","CONNECTOR_DAMAGE","STRAIN_RELIEF_DAMAGE","VISIBLE_CORROSION","CABLE_CUT"})
+    void usbProfileHasClosedSchemaAndPhysicalOnlyInstructions(String type) {
+        String analysis = mapper.writeValueAsString(Map.of("preliminaryStatus","DEFECTS_DETECTED","estimatedSeverity","HIGH",
+                "description","Daño visible", "recommendations",List.of("Revisar manualmente"),
+                "defects",List.of(Map.of("type",type,"estimatedSeverity","HIGH","approximateLocation","Cable","description","Daño físico visible"))));
+        server.expect(requestTo("https://openrouter.test/api/v1/chat/completions"))
+                .andExpect(request -> {
+                    var payload=mapper.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());
+                    String prompt=payload.path("messages").path(0).path("content").asString();
+                    assertThat(prompt).contains("USB-A", "USB-C", "micro-USB", "No afirmes que transmite datos", "NOT_EVALUABLE");
+                    assertThat(payload.path("response_format").path("json_schema").path("schema").toString())
+                            .contains(type).doesNotContain("DENT","TEAR","LABEL_ISSUE");
+                }).andRespond(withSuccess(envelope(analysis,"stop"),MediaType.APPLICATION_JSON));
+        assertThat(service.analyze(image,com.visionguard.backend.product.ProductType.USB_CABLE).analysis().defects())
+                .singleElement().extracting(d -> d.type().name()).isEqualTo(type);
+    }
+    @ParameterizedTest @ValueSource(strings={"NO_VISIBLE_DEFECTS","NOT_EVALUABLE"})
+    void usbAcceptsCleanAndInsufficientEvidenceWithoutElectricalConclusions(String status) {
+        respond(CLEAN.replace("NO_VISIBLE_DEFECTS",status).replace("NONE",status.equals("NOT_EVALUABLE")?"UNKNOWN":"NONE"));
+        var result=service.analyze(image,com.visionguard.backend.product.ProductType.USB_CABLE).analysis();
+        assertThat(result.defects()).isEmpty();
+        assertThat(result.preliminaryStatus().name()).isEqualTo(status);
+    }
+    @Test void usbRejectsBoxCategoryFromProvider() {
+        respond(mapper.writeValueAsString(Map.of("preliminaryStatus","DEFECTS_DETECTED","estimatedSeverity","HIGH",
+                "description","Daño", "recommendations",List.of("Revisión"),"defects",List.of(Map.of("type","TEAR",
+                "estimatedSeverity","HIGH","approximateLocation","Cable","description","Daño")))));
+        assertThatThrownBy(() -> service.analyze(image,com.visionguard.backend.product.ProductType.USB_CABLE))
+                .isInstanceOfSatisfying(InspectionException.class,e -> assertThat(e.code()).isEqualTo("AI_INVALID_RESPONSE"));
+    }
+
 }

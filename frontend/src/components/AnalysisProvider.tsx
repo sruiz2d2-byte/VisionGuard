@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AnalysisContext } from '../hooks/analysisContext'
 import { ApiError, inspectionsApi } from '../services/api'
-import type { InspectionResponse } from '../types/inspection'
+import type { InspectionResponse, ProductType } from '../types/inspection'
 
 // Vive por encima de las rutas: cambiar de pantalla no permite enviar un segundo análisis.
 export function AnalysisProvider({ children }: { children: ReactNode }) {
@@ -19,14 +19,18 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [pending])
 
-  async function analyze(boxId: string, image: File) {
+  async function analyze(
+    boxId: string,
+    image: File,
+    productType: ProductType = 'BOX',
+  ) {
     if (lock.current) return
     lock.current = true
     setPending(true)
     setError(null)
     setResult(null)
     try {
-      setResult(await inspectionsApi.analyze(boxId, image))
+      setResult(await inspectionsApi.analyze(boxId, image, productType))
     } catch (cause) {
       const message =
         cause instanceof Error

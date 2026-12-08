@@ -1,5 +1,7 @@
 package com.visionguard.backend.report;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.InspectionDetail;
 import com.visionguard.backend.dto.DefectDto.Type;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -20,7 +22,7 @@ final class ReportSummaryCards {
     private static final Color LIGHT = new Color(248, 250, 252);
     private static final Color BORDER = new Color(226, 232, 240);
 
-    enum Icon { DENT, TEAR, DEFORMATION, OPEN_PACKAGING, LABEL_ISSUE, CLEAN, NOT_EVALUABLE }
+    enum Icon { DENT, TEAR, DEFORMATION, OPEN_PACKAGING, LABEL_ISSUE, INSULATION_DAMAGE, EXPOSED_WIRES, CONNECTOR_DAMAGE, STRAIN_RELIEF_DAMAGE, VISIBLE_CORROSION, CABLE_CUT, CLEAN, NOT_EVALUABLE, USB_CLEAN, USB_NOT_EVALUABLE }
     record Card(Icon icon, String label, Color background, Color border, Color stroke, Color text) { }
     record Position(float x, float offsetY) { }
     record Layout(List<Position> positions, float height) { }
@@ -30,21 +32,21 @@ final class ReportSummaryCards {
 
     static List<Card> forInspection(InspectionDetail inspection) {
         return switch (inspection.preliminaryStatus()) {
-            case NO_VISIBLE_DEFECTS -> List.of(new Card(Icon.CLEAN, "Sin defectos visibles",
+            case NO_VISIBLE_DEFECTS -> List.of(new Card(inspection.productType() == ProductType.USB_CABLE ? Icon.USB_CLEAN : Icon.CLEAN, "Sin defectos visibles",
                     new Color(240, 253, 244), new Color(187, 247, 208), new Color(22, 163, 74), new Color(21, 128, 61)));
-            case NOT_EVALUABLE -> List.of(new Card(Icon.NOT_EVALUABLE, "No evaluable",
+            case NOT_EVALUABLE -> List.of(new Card(inspection.productType() == ProductType.USB_CABLE ? Icon.USB_NOT_EVALUABLE : Icon.NOT_EVALUABLE, "No evaluable",
                     new Color(255, 251, 235), new Color(253, 230, 138), new Color(217, 119, 6), new Color(146, 64, 14)));
             case DEFECTS_DETECTED -> {
                 var types = EnumSet.noneOf(Type.class);
                 inspection.defects().forEach(defect -> types.add(defect.type()));
-                yield types.stream().map(type -> new Card(Icon.valueOf(type.name()), ReportLabels.defect(type),
+                yield types.stream().map(type -> new Card(Icon.valueOf(type.name()), type == Type.STRAIN_RELIEF_DAMAGE ? "Unión dañada" : ReportLabels.defect(type),
                         LIGHT, BORDER, PdfReportDocument.BLUE, PdfReportDocument.NAVY)).toList();
             }
         };
     }
 
     static Layout layout(int count, float width) {
-        if (count < 1 || count > 5 || width < CARD_WIDTH * 3 + GAP * 2) {
+        if (count < 1 || count > 6 || width < CARD_WIDTH * 3 + GAP * 2) {
             throw new IllegalArgumentException("Invalid PDF card layout");
         }
         var positions = new ArrayList<Position>();
@@ -114,12 +116,24 @@ final class ReportSummaryCards {
                 path(s, 31, 19, 34, 20.5f);
                 path(s, 31, 16, 33, 17);
             }
-            case CLEAN, NOT_EVALUABLE -> {
-                box(s);
+            case INSULATION_DAMAGE, EXPOSED_WIRES, CONNECTOR_DAMAGE, STRAIN_RELIEF_DAMAGE, VISIBLE_CORROSION, CABLE_CUT -> {
+                cable(s);
+                switch (card.icon()) {
+                    case INSULATION_DAMAGE -> path(s, 18, 19, 22, 24, 26, 20, 30, 25);
+                    case EXPOSED_WIRES -> { path(s, 19, 20, 21, 11, 24, 9); path(s, 24, 21, 27, 12, 30, 10); }
+                    case CONNECTOR_DAMAGE -> path(s, 37, 28, 40, 34, 43, 29, 47, 34);
+                    case STRAIN_RELIEF_DAMAGE -> path(s, 12, 17, 16, 22, 12, 26, 16, 30);
+                    case VISIBLE_CORROSION -> { circle(s, 40, 24, 1); s.fill(); circle(s, 44, 22, 1); s.fill(); circle(s, 42, 27, 1); s.fill(); }
+                    case CABLE_CUT -> { path(s, 20, 31, 28, 12); path(s, 28, 31, 20, 12); }
+                    default -> throw new IllegalStateException("Unsupported USB icon");
+                }
+            }
+            case CLEAN, NOT_EVALUABLE, USB_CLEAN, USB_NOT_EVALUABLE -> {
+                if (card.icon() == Icon.USB_CLEAN || card.icon() == Icon.USB_NOT_EVALUABLE) cable(s); else box(s);
                 s.setNonStrokingColor(card.background());
                 circle(s, 36, 11, 8.5f); s.fillAndStroke();
                 s.setNonStrokingColor(card.stroke());
-                if (card.icon() == Icon.CLEAN) {
+                if (card.icon() == Icon.CLEAN || card.icon() == Icon.USB_CLEAN) {
                     path(s, 31.5f, 11, 35, 7.5f, 41, 14);
                 } else {
                     s.moveTo(33, 14);
@@ -130,6 +144,14 @@ final class ReportSummaryCards {
                 }
             }
         }
+    }
+
+    private static void cable(PDPageContentStream s) throws IOException {
+        path(s, 2, 18, 12, 18, 12, 28, 2, 28, 2, 18);
+        path(s, 36, 18, 46, 18, 46, 28, 36, 28, 36, 18);
+        path(s, 5, 28, 5, 32, 9, 32, 9, 28);
+        path(s, 39, 28, 39, 32, 43, 32, 43, 28);
+        s.moveTo(12, 22); s.curveTo(22, 38, 26, 7, 36, 22); s.stroke();
     }
 
     private static void box(PDPageContentStream s) throws IOException {

@@ -1,5 +1,7 @@
 package com.visionguard.backend.assistant;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
 import com.visionguard.backend.dto.AnalysisResult.Severity;
 import com.visionguard.backend.dto.DefectDto.Type;
@@ -17,13 +19,17 @@ public final class AssistantContracts {
         INSPECTION_COUNT, INSPECTION_SEARCH, INSPECTION_DETAIL, INSPECTION_STATUS_BREAKDOWN,
         SEVERITY_BREAKDOWN, DEFECT_COUNT, DEFECT_TYPE_BREAKDOWN, DEFECT_SEARCH,
         DECISION_COUNT, DECISION_BREAKDOWN, DECISION_SEARCH, PERIOD_COMPARISON, QUALITY_OVERVIEW,
-        CLARIFICATION, OUT_OF_SCOPE, DOCUMENT_QUERY, HYBRID_QUERY
+        CLARIFICATION, OUT_OF_SCOPE, DOCUMENT_QUERY, HYBRID_QUERY, PRODUCT_COMPARISON
     }
     public enum Decision { WAITING_NOTIFICATION, PENDING, ACCEPTED, REJECTED, AUTO_REJECTED, NOT_REQUIRED, NOT_REGISTERED }
     public enum Range { ALL_TIME, TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, LAST_DAYS, CUSTOM }
     public enum Presentation { SUMMARY, TREND, RECOMMENDATIONS }
     public record Filters(String boxId, UUID inspectionId, PreliminaryStatus status, Severity severity,
-                          Type defectType, Severity defectSeverity, List<Decision> decisions, Boolean expired) {
+                          Type defectType, Severity defectSeverity, List<Decision> decisions, Boolean expired, ProductType productType) {
+        public Filters(String boxId, UUID inspectionId, PreliminaryStatus status, Severity severity,
+                       Type defectType, Severity defectSeverity, List<Decision> decisions, Boolean expired) {
+            this(boxId, inspectionId, status, severity, defectType, defectSeverity, decisions, expired, null);
+        }
         public static Filters empty() { return new Filters(null, null, null, null, null, null, List.of(), null); }
     }
     public record Dates(Range range, Integer days, LocalDate from, LocalDate to) {
@@ -47,7 +53,13 @@ public final class AssistantContracts {
     public record Visualization(String type, String title, List<Point> points) { }
     public record RelatedInspection(UUID inspectionId, String boxId, Instant analyzedAt, PreliminaryStatus preliminaryStatus,
                                     Severity estimatedSeverity, Decision decision, List<Type> defectTypes,
-                                    String description, List<String> recommendations) { }
+                                    String description, List<String> recommendations, ProductType productType) {
+        public RelatedInspection(UUID inspectionId, String boxId, Instant analyzedAt, PreliminaryStatus preliminaryStatus,
+                Severity estimatedSeverity, Decision decision, List<Type> defectTypes, String description, List<String> recommendations) {
+            this(inspectionId, boxId, analyzedAt, preliminaryStatus, estimatedSeverity, decision, defectTypes, description, recommendations,
+                    ProductType.BOX);
+        }
+    }
     public record Comparison(Period period, Map<String, BigDecimal> metrics, Map<String, Long> defects,
                              BigDecimal defectChangePercentage) { }
     public enum SourceKind { INSPECTIONS, DOCUMENTS, HYBRID, NONE }

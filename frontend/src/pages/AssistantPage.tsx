@@ -21,6 +21,9 @@ const suggestions = [
   '¿Cuántas inspecciones fueron rechazadas automáticamente?',
   'Compara esta semana con la anterior.',
   '¿Qué problemas predominan en nuestras cajas?',
+  '¿Cuántos cables USB inspeccionamos esta semana?',
+  'Compara las inspecciones de cajas y cables.',
+  '¿Qué indica el manual USB sobre aislamiento dañado?',
   '¿Qué criterios establecen los manuales sobre roturas?',
   'Según los manuales, ¿qué revisar en las cajas con roturas esta semana?',
 ]

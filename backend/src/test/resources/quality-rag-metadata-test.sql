@@ -3,7 +3,7 @@
 CREATE SCHEMA extensions;
 CREATE DOMAIN extensions.vector AS VARCHAR(200000);
 CREATE TABLE public.quality_documents (
- id UUID PRIMARY KEY, original_name VARCHAR(255) NOT NULL, storage_bucket VARCHAR(63) NOT NULL,
+ id UUID PRIMARY KEY, original_name VARCHAR(255) NOT NULL, product_type VARCHAR(16) DEFAULT 'BOX', storage_bucket VARCHAR(63) NOT NULL,
  storage_path VARCHAR(200) NOT NULL UNIQUE, mime_type VARCHAR(40) NOT NULL, size_bytes BIGINT NOT NULL,
  sha256 VARCHAR(64) NOT NULL UNIQUE, page_count INT NOT NULL, status VARCHAR(16) NOT NULL,
  embedding_model VARCHAR(200) NOT NULL, embedding_dimensions INT NOT NULL,

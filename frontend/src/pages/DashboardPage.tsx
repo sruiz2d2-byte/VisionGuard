@@ -27,25 +27,33 @@ import { InspectionTable } from '../components/InspectionTable'
 import { PageHeading } from '../components/PageHeading'
 import type { DateFilters } from '../types/inspection'
 
+import { ProductSelect } from '../components/ProductSelect'
+import type { ProductType } from '../types/inspection'
+
 const emptyDates: DateFilters = { from: '', to: '' }
 export function DashboardPage() {
+  const [productType, setProductType] = useState<ProductType | ''>('')
   const [draft, setDraft] = useState(emptyDates)
   const [dates, setDates] = useState(emptyDates)
   const [dateError, setDateError] = useState<string | null>(null)
   const stats = useApiQuery(
     useCallback(
-      (signal) => inspectionsApi.stats(dateRangeParams(dates), signal),
-      [dates],
+      (signal) =>
+        inspectionsApi.stats(
+          { ...dateRangeParams(dates), productType },
+          signal,
+        ),
+      [dates, productType],
     ),
   )
   const recent = useApiQuery(
     useCallback(
       (signal) =>
         inspectionsApi.list(
-          { ...dateRangeParams(dates), page: 0, size: 5 },
+          { ...dateRangeParams(dates), productType, page: 0, size: 5 },
           signal,
         ),
-      [dates],
+      [dates, productType],
     ),
   )
   const data = stats.data
@@ -106,7 +114,7 @@ export function DashboardPage() {
       <PageHeading
         eyebrow="CONTROL DE CALIDAD"
         title="Dashboard"
-        description="Una visión general de la calidad de tus cajas de cartón."
+        description="Una visión general de la calidad de cajas de cartón y cables USB."
         action={
           <Link className="button primary" to="/nueva-inspeccion">
             <Plus size={18} />
@@ -128,6 +136,7 @@ export function DashboardPage() {
           <CalendarDays size={18} />
           <span>Período de análisis</span>
         </div>
+        <ProductSelect all value={productType} onChange={setProductType} />
         <DateFields value={draft} onChange={setDraft} />
         <button className="button secondary" type="submit">
           Aplicar período
@@ -138,6 +147,7 @@ export function DashboardPage() {
           onClick={() => {
             setDraft(emptyDates)
             setDates(emptyDates)
+            setProductType('')
             setDateError(null)
           }}
         >
@@ -171,7 +181,7 @@ export function DashboardPage() {
         </>
       )}
       <EvolutionChart
-        generalParams={dateRangeParams(dates)}
+        generalParams={{ ...dateRangeParams(dates), productType }}
         generalStats={stats}
       />
       {data && <DashboardCharts stats={data} />}
@@ -181,7 +191,14 @@ export function DashboardPage() {
             <h2>Inspecciones recientes</h2>
             <p>Las últimas inspecciones del período seleccionado</p>
           </div>
-          <Link className="text-link" to="/historial">
+          <Link
+            className="text-link"
+            to={
+              productType
+                ? `/historial?productType=${productType}`
+                : '/historial'
+            }
+          >
             Ver historial
           </Link>
         </div>

@@ -1,8 +1,20 @@
+export type ProductType = 'BOX' | 'USB_CABLE'
+
 export type PreliminaryStatus =
   'NO_VISIBLE_DEFECTS' | 'DEFECTS_DETECTED' | 'NOT_EVALUABLE'
 export type Severity = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN'
 export type DefectType =
-  'DENT' | 'TEAR' | 'DEFORMATION' | 'OPEN_PACKAGING' | 'LABEL_ISSUE'
+  | 'DENT'
+  | 'TEAR'
+  | 'DEFORMATION'
+  | 'OPEN_PACKAGING'
+  | 'LABEL_ISSUE'
+  | 'INSULATION_DAMAGE'
+  | 'EXPOSED_WIRES'
+  | 'CONNECTOR_DAMAGE'
+  | 'STRAIN_RELIEF_DAMAGE'
+  | 'VISIBLE_CORROSION'
+  | 'CABLE_CUT'
 
 export interface Defect {
   type: DefectType
@@ -14,6 +26,8 @@ export interface Defect {
 import type { DecisionAvailability, DecisionStatus } from './decision'
 
 export interface InspectionIdentity {
+  productType: ProductType
+  productId?: string
   inspectionId: string
   boxId: string
   analyzedAt: string
@@ -63,12 +77,13 @@ export interface InspectionStats {
   notEvaluable: number
   totalDefects: number
   inspectionsBySeverity: Record<Severity, number>
-  defectsByType: Record<DefectType, number>
+  defectsByType: Partial<Record<DefectType, number>>
   defectivePercentage: number
   dailyEvolution: { date: string; totalInspections: number }[]
 }
 
 export interface InspectionFilters {
+  productType?: ProductType | ''
   boxId?: string
   preliminaryStatus?: PreliminaryStatus | ''
   estimatedSeverity?: Severity | ''

@@ -22,6 +22,9 @@ public class InspectionReportService {
     private final InspectionPdfRenderer renderer;
     private final ReportSettings settings;
     private final Clock clock;
+    private com.visionguard.backend.decision.InspectionDecisionService decisions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void decisionService(com.visionguard.backend.decision.InspectionDecisionService decisions) { this.decisions = decisions; }
 
     public InspectionReportService(InspectionQueryService queries, SupabaseStorageService storage,
                                    InspectionPdfRenderer renderer, ReportSettings settings, Clock clock) {
@@ -54,7 +57,8 @@ public class InspectionReportService {
             }
         }
         try {
-            var bytes = renderer.render(inspection, image, clock.instant(), settings.zone());
+            var bytes = decisions == null ? renderer.render(inspection, image, clock.instant(), settings.zone())
+                    : renderer.render(inspection, image, clock.instant(), settings.zone(), decisions.find(id));
             var date = DateTimeFormatter.ISO_LOCAL_DATE.format(inspection.analyzedAt().atZone(settings.zone()));
             return new InspectionReport(bytes, "VisionGuard_" + safeBoxId(inspection.boxId()) + "_" + date + "_" + id + ".pdf");
         } catch (InspectionException ex) {

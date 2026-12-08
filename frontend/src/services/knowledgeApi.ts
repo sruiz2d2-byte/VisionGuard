@@ -1,5 +1,6 @@
 import { ApiError, request, requestResponse } from './api'
 import type {
+  DocumentProduct,
   DocumentPage,
   KnowledgeCapabilities,
   QualityDocument,
@@ -39,6 +40,9 @@ function document(value: unknown): QualityDocument {
     typeof value.originalName !== 'string' ||
     value.originalName.length > 255 ||
     value.mimeType !== 'application/pdf' ||
+    (value.productType !== undefined &&
+      value.productType !== null &&
+      !['BOX', 'USB_CABLE', 'GENERAL'].includes(String(value.productType))) ||
     !positive(value.sizeBytes) ||
     !positive(value.pageCount) ||
     !['PROCESSING', 'READY', 'FAILED', 'DELETING'].includes(
@@ -106,13 +110,34 @@ export const knowledgeApi = {
   },
   detail: async (id: string, signal?: AbortSignal) =>
     document(await request<unknown>(endpoint(id), { signal })),
-  upload: async (file: File, signal?: AbortSignal) => {
+  upload: async (
+    file: File,
+    signal?: AbortSignal,
+    productType: DocumentProduct = 'BOX',
+  ) => {
     const body = new FormData()
     body.append('file', file)
+    if (!['BOX', 'USB_CABLE', 'GENERAL'].includes(productType)) throw invalid()
+    body.append('productType', productType)
     return document(
       await request<unknown>('/knowledge/documents', {
         method: 'POST',
         body,
+        signal,
+      }),
+    )
+  },
+  classify: async (
+    id: string,
+    productType: DocumentProduct,
+    signal?: AbortSignal,
+  ) => {
+    if (!['BOX', 'USB_CABLE', 'GENERAL'].includes(productType)) throw invalid()
+    return document(
+      await request<unknown>(`${endpoint(id)}/classification`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productType }),
         signal,
       }),
     )

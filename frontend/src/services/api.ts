@@ -1,4 +1,5 @@
 import type {
+  ProductType,
   InspectionDetail,
   InspectionNotification,
   InspectionFilters,
@@ -8,6 +9,7 @@ import type {
 } from '../types/inspection'
 import type { AlertSettings, DecisionLookup } from '../types/decision'
 import { isDecisionLookup } from '../utils/decisions'
+import { isProductType, productDefects } from '../utils/products'
 
 export class ApiError extends Error {
   readonly status: number
@@ -88,7 +90,10 @@ export async function requestResponse(
   return response
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
   const response = await requestResponse(path, options)
   try {
     return (await response.json()) as T
@@ -101,6 +106,42 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   }
 }
 
+export async function readPdfResponse(
+  response: Response,
+  fallbackFilename: string,
+) {
+  if (
+    response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !==
+    'application/pdf'
+  )
+    throw new ApiError(
+      'El servidor no devolvió un reporte PDF válido.',
+      response.status,
+      'INVALID_REPORT',
+    )
+  const blob = await response.blob().catch(() => {
+    throw new ApiError(
+      'No se pudo recibir el reporte PDF completo. Inténtalo de nuevo.',
+      response.status,
+      'REPORT_DOWNLOAD_ERROR',
+    )
+  })
+  if (!blob.size)
+    throw new ApiError(
+      'El reporte PDF recibido está vacío.',
+      response.status,
+      'EMPTY_REPORT',
+    )
+  const proposed = /filename="([^"]+)"/i.exec(
+    response.headers.get('Content-Disposition') ?? '',
+  )?.[1]
+  const filename =
+    proposed && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}\.pdf$/.test(proposed)
+      ? proposed
+      : fallbackFilename
+  return { blob, filename }
+}
+
 function query(params: object) {
   const search = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -110,20 +151,56 @@ function query(params: object) {
   return search.size ? `?${search}` : ''
 }
 
+function checkedInspection<
+  T extends { productType?: ProductType; defects?: { type: string }[] },
+>(value: T, expected?: ProductType): T & { productType: ProductType } {
+  const productType =
+    value.productType === undefined ? 'BOX' : value.productType
+  if (
+    !isProductType(productType) ||
+    (expected && productType !== expected) ||
+    value.defects?.some(
+      (defect) =>
+        !productDefects[productType].some((type) => type === defect.type),
+    )
+  )
+    throw new ApiError(
+      'El servidor devolvió un producto o defectos incompatibles.',
+      502,
+      'INVALID_RESPONSE',
+    )
+  return { ...value, productType }
+}
+function checkProductFilter(filters: InspectionFilters) {
+  if (filters.productType && !isProductType(filters.productType))
+    throw new ApiError('Producto no válido.', 400, 'INVALID_PRODUCT_TYPE')
+}
 export const inspectionsApi = {
   list: (
     filters: InspectionFilters & { page?: number; size?: number } = {},
     signal?: AbortSignal,
-  ) => request<InspectionPage>(`/inspections${query(filters)}`, { signal }),
+  ) => {
+    checkProductFilter(filters)
+    return request<InspectionPage>(`/inspections${query(filters)}`, {
+      signal,
+    }).then((page) => ({
+      ...page,
+      content: page.content.map((row) => checkedInspection(row)),
+    }))
+  },
   stats: (
-    filters: Pick<InspectionFilters, 'from' | 'to'> = {},
+    filters: Pick<InspectionFilters, 'from' | 'to' | 'productType'> = {},
     signal?: AbortSignal,
-  ) =>
-    request<InspectionStats>(`/inspections/stats${query(filters)}`, { signal }),
+  ) => {
+    checkProductFilter(filters)
+    return request<InspectionStats>(`/inspections/stats${query(filters)}`, {
+      signal,
+    })
+  },
   detail: (id: string, signal?: AbortSignal) =>
     request<InspectionDetail>(`/inspections/${encodeURIComponent(id)}`, {
       signal,
-    }),
+    }).then((row) => checkedInspection(row)),
   imageUrl: (id: string) => `/api/inspections/${encodeURIComponent(id)}/image`,
   notification: (id: string, signal?: AbortSignal) =>
     request<InspectionNotification>(
@@ -137,50 +214,28 @@ export const inspectionsApi = {
         headers: { Accept: 'application/pdf, application/json' },
       },
     )
-    if (
-      response.headers
-        .get('Content-Type')
-        ?.split(';')[0]
-        .trim()
-        .toLowerCase() !== 'application/pdf'
-    ) {
-      throw new ApiError(
-        'El servidor no devolvió un reporte PDF válido.',
-        response.status,
-        'INVALID_REPORT',
-      )
-    }
-    const blob = await response.blob().catch(() => {
-      throw new ApiError(
-        'No se pudo recibir el reporte PDF completo. Inténtalo de nuevo.',
-        response.status,
-        'REPORT_DOWNLOAD_ERROR',
-      )
-    })
-    if (!blob.size)
-      throw new ApiError(
-        'El reporte PDF recibido está vacío.',
-        response.status,
-        'EMPTY_REPORT',
-      )
-    const proposed = /filename="([^"]+)"/i.exec(
-      response.headers.get('Content-Disposition') ?? '',
-    )?.[1]
-    const filename =
-      proposed && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}\.pdf$/.test(proposed)
-        ? proposed
-        : `VisionGuard_${id.replace(/[^A-Za-z0-9-]/g, '') || 'inspeccion'}.pdf`
-    return { blob, filename }
+    return readPdfResponse(
+      response,
+      `VisionGuard_${id.replace(/[^A-Za-z0-9-]/g, '') || 'inspeccion'}.pdf`,
+    )
   },
-  analyze: (boxId: string, image: File) => {
+  analyze: async (
+    boxId: string,
+    image: File,
+    productType: ProductType = 'BOX',
+  ) => {
+    if (!isProductType(productType))
+      throw new ApiError('Producto no válido.', 400, 'INVALID_PRODUCT_TYPE')
     const form = new FormData()
     form.append('boxId', boxId.trim())
     form.append('image', image)
+    form.append('productType', productType)
     // El navegador añade Content-Type y el boundary multipart.
-    return request<InspectionResponse>('/inspections/analyze', {
+    const result = await request<InspectionResponse>('/inspections/analyze', {
       method: 'POST',
       body: form,
     })
+    return checkedInspection(result, productType)
   },
 }
 

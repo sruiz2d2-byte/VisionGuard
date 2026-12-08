@@ -11,6 +11,7 @@ public record DefectDto(
         @NotBlank @Size(max = 1500) String description) {
 
     public enum Type {
-        DENT, TEAR, DEFORMATION, OPEN_PACKAGING, LABEL_ISSUE
+        DENT, TEAR, DEFORMATION, OPEN_PACKAGING, LABEL_ISSUE,
+        INSULATION_DAMAGE, EXPOSED_WIRES, CONNECTOR_DAMAGE, STRAIN_RELIEF_DAMAGE, VISIBLE_CORROSION, CABLE_CUT
     }
 }

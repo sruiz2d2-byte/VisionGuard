@@ -105,4 +105,17 @@ class InspectionReportServiceTest {
         assertThat(first.filename()).matches("[A-Za-z0-9_-]+[.]pdf");
         assertThat(first.filename()).isNotEqualTo(second.filename());
     }
+
+    @Test void productionReportIncludesExistingDecisionWithoutWritingOrReanalyzing() throws Exception {
+        var decisions=mock(com.visionguard.backend.decision.InspectionDecisionService.class);
+        var snapshot=new com.visionguard.backend.decision.DecisionLookup(com.visionguard.backend.decision.DecisionLookup.Availability.NOT_REGISTERED,null,GENERATED);
+        service.decisionService(decisions);
+        when(decisions.find(ID)).thenReturn(snapshot);
+        when(renderer.render(any(),any(),any(),any(),eq(snapshot))).thenReturn(new byte[]{37,80,68,70});
+        assertThat(service.generate(ID).bytes()).isEqualTo(new byte[]{37,80,68,70});
+        verify(decisions).find(ID);
+        verifyNoMoreInteractions(decisions);
+        verify(renderer).render(any(),isNull(),eq(GENERATED),eq(settings.zone()),eq(snapshot));
+        verifyNoInteractions(storage);
+    }
 }

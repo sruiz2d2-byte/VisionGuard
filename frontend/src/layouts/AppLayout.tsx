@@ -106,7 +106,7 @@ export function AppLayout() {
           </div>
           <p>Control de calidad asistido por IA</p>
           <div className="sidebar-version">
-            VisionGuard <span>v0.1</span>
+            VisionGuard <span>v0.8.0</span>
           </div>
         </div>
       </aside>
@@ -147,7 +147,7 @@ export function AppLayout() {
           <Outlet />
         </main>
         <footer className="app-footer">
-          <span>VisionGuard · Inspección visual de empaques</span>
+          <span>VisionGuard · Inspección visual de productos</span>
           <span>Prototipo en desarrollo · Requiere revisión humana</span>
         </footer>
       </div>

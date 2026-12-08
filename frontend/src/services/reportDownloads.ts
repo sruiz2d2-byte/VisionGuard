@@ -7,21 +7,29 @@ export function downloadInspectionReport(id: string): Promise<void> {
   const active = activeDownloads.get(id)
   if (active) return active
   const task = (async () => {
-    const { blob, filename } = await inspectionsApi.report(id)
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    try {
-      anchor.href = url
-      anchor.download = filename
-      anchor.hidden = true
-      document.body.appendChild(anchor)
-      anchor.click()
-    } finally {
-      anchor.remove()
-      // Permite al navegador iniciar la descarga antes de liberar el objeto temporal.
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }
+    saveReport(await inspectionsApi.report(id))
   })().finally(() => activeDownloads.delete(id))
   activeDownloads.set(id, task)
   return task
+}
+
+export function saveReport({
+  blob,
+  filename,
+}: {
+  blob: Blob
+  filename: string
+}) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  try {
+    anchor.href = url
+    anchor.download = filename
+    anchor.hidden = true
+    document.body.appendChild(anchor)
+    anchor.click()
+  } finally {
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }

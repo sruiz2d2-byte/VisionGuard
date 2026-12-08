@@ -17,7 +17,9 @@ public class KnowledgeDocumentService {
         this.settings=settings; this.repository=repository; this.pdf=pdf; this.storage=storage; this.embeddings=embeddings;
         permits=new Semaphore(settings.maxConcurrentProcessing());
     }
-    public Document upload(MultipartFile file) {
+    public Document upload(MultipartFile file) { return upload(file, DocumentProduct.BOX); }
+    public Document upload(MultipartFile file, DocumentProduct product) {
+        if (product == null) throw KnowledgeErrors.error(400,"INVALID_DOCUMENT_PRODUCT","Selecciona el producto del manual.");
         settings.requireModel(); acquire();
         UUID id=null,token=null;
         try {
@@ -27,7 +29,10 @@ public class KnowledgeDocumentService {
             // Reject corrupt/encrypted/scanned files before allocating private Storage objects.
             var extracted=pdf.extract(input.bytes()); checkDeadline(deadline);
             id=UUID.randomUUID(); token=UUID.randomUUID();
-            try { repository.create(id,token,input,extracted.pageCount()); }
+            try {
+                if (product == DocumentProduct.BOX) repository.create(id,token,input,extracted.pageCount());
+                else repository.create(id,token,input,extracted.pageCount(),product);
+            }
             catch (DuplicateKeyException ex) { throw duplicate(); }
             var document=repository.find(id);
             storage.upload(document,input.bytes()); repository.originalAvailable(id,token);
@@ -37,6 +42,13 @@ public class KnowledgeDocumentService {
             if (id!=null && token!=null) recordFailure(id,token,ex,false);
             throw controlled(ex);
         } finally { permits.release(); }
+    }
+    public Document classify(UUID id, Classification classification) {
+        settings.requireEnabled();
+        if (classification == null || classification.productType() == null)
+            throw KnowledgeErrors.error(400,"INVALID_DOCUMENT_PRODUCT","Selecciona BOX, USB_CABLE o GENERAL.");
+        repository.classify(id, classification.productType());
+        return repository.find(id).metadata();
     }
     public Document retry(UUID id) {
         settings.requireModel(); acquire(); UUID token=null;

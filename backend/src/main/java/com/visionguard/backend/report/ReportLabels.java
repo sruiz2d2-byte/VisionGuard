@@ -34,6 +34,12 @@ final class ReportLabels {
             case DEFORMATION -> "Deformación";
             case OPEN_PACKAGING -> "Embalaje abierto";
             case LABEL_ISSUE -> "Problema de etiqueta";
+            case INSULATION_DAMAGE -> "Aislamiento dañado";
+            case EXPOSED_WIRES -> "Conductores expuestos";
+            case CONNECTOR_DAMAGE -> "Conector dañado";
+            case STRAIN_RELIEF_DAMAGE -> "Unión cable-conector dañada";
+            case VISIBLE_CORROSION -> "Corrosión visible";
+            case CABLE_CUT -> "Cable cortado";
         };
     }
 

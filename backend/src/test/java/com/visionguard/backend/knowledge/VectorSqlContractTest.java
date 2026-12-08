@@ -23,4 +23,15 @@ class VectorSqlContractTest {
         verify(statement,atLeastOnce()).setString(anyInt(),eq(hostile));
         verify(statement,atLeastOnce()).setString(anyInt(),eq("[1.0,0.0,0.0]"));
     }
+
+    @Test void usbVectorSearchBindsProductAndNeverRetrievesBoxOrUnclassifiedDocuments() throws Exception {
+        var source=mock(DataSource.class); var connection=mock(Connection.class); var statement=mock(PreparedStatement.class); var rows=mock(ResultSet.class);
+        when(source.getConnection()).thenReturn(connection); when(connection.prepareStatement(anyString())).thenReturn(statement); when(statement.executeQuery()).thenReturn(rows);
+        var repo=new KnowledgeRepository(source,RagTestSupport.settings());
+        repo.search(new float[]{1,0,0},List.of(UUID.randomUUID()),com.visionguard.backend.product.ProductType.USB_CABLE);
+        verify(connection).prepareStatement(argThat(sql -> sql.contains("d.product_type in (?,'GENERAL')")
+                && sql.indexOf("d.product_type") < sql.indexOf("OPERATOR(extensions.<=>)")));
+        verify(statement,atLeastOnce()).setString(anyInt(),eq("USB_CABLE"));
+    }
+
 }

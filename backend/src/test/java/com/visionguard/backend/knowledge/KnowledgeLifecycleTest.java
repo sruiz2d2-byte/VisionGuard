@@ -154,4 +154,36 @@ class KnowledgeLifecycleTest {
         @Bean DocumentStorage storage() { return mock(DocumentStorage.class); }
         @Bean EmbeddingService embeddings() { return mock(EmbeddingService.class); }
     }
+
+    @Test void classificationLimitsReadyManualsWithoutChangingChunksOrReferences() throws Exception {
+        var box=service.upload(file);
+        assertThat(box.productType()).isEqualTo(DocumentProduct.BOX);
+        var ids=List.of(box.id());
+        var original=jdbc.queryForList("select * from public.quality_document_chunks where document_id=?",box.id());
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.BOX)).isTrue();
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.USB_CABLE)).isFalse();
+        assertThat(repository.hasReady(ids,null)).isFalse();
+        mvc.perform(patch("/api/knowledge/documents/{id}/classification",box.id()).contentType("application/json").content("{\"productType\":\"USB_CABLE\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.productType").value("USB_CABLE"));
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.USB_CABLE)).isTrue();
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.BOX)).isFalse();
+        service.classify(box.id(),new Classification(DocumentProduct.GENERAL));
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.BOX)).isTrue();
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.USB_CABLE)).isTrue();
+        assertThat(repository.hasReady(ids,null)).isTrue();
+        jdbc.update("update public.quality_documents set product_type=null where id=?",box.id());
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.BOX)).isFalse();
+        assertThat(repository.hasReady(ids,com.visionguard.backend.product.ProductType.USB_CABLE)).isFalse();
+        assertThat(repository.hasReady(ids,null)).isFalse();
+        assertThat(jdbc.queryForList("select * from public.quality_document_chunks where document_id=?",box.id())).isEqualTo(original);
+        mvc.perform(patch("/api/knowledge/documents/{id}/classification",box.id()).contentType("application/json").content("{\"productType\":null}"))
+                .andExpect(status().isBadRequest());
+    }
+    @Test void usbManualUploadKeepsScopeThroughRetryWithoutChangingPdf() {
+        var doc=service.upload(file,DocumentProduct.USB_CABLE);
+        assertThat(doc.productType()).isEqualTo(DocumentProduct.USB_CABLE);
+        assertThat(service.retry(doc.id()).productType()).isEqualTo(DocumentProduct.USB_CABLE);
+        assertThat(repository.find(doc.id()).hash()).isEqualTo(new PdfTextProcessor(settings).validate(file).hash());
+    }
+
 }

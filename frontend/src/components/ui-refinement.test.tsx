@@ -111,7 +111,7 @@ describe('fotografía ampliable', () => {
         />,
       )
       const trigger = screen.getByRole('button', {
-        name: 'Ampliar fotografía de la caja CAJA-1',
+        name: 'Ampliar fotografía del producto CAJA-1',
       })
       await user.click(trigger)
       const dialog = screen.getByRole('dialog', {

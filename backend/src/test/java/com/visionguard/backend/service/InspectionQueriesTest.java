@@ -408,4 +408,31 @@ class InspectionQueriesTest {
         @Bean
         SupabaseStorageService supabaseStorageService() { return mock(SupabaseStorageService.class); }
     }
+
+    @Test void usbHistoryDetailAndAggregatesUseStoredProductWhileGlobalCountsIncludeBoth() throws Exception {
+        seed();
+        var usb = new InspectionEntity("BOX-A", Instant.parse("2026-12-03T12:00:00Z"),
+                AnalysisResult.PreliminaryStatus.DEFECTS_DETECTED, AnalysisResult.Severity.HIGH, "Conector deformado",
+                List.of("Revisión humana"), "mock/vision", PATH, com.visionguard.backend.product.ProductType.USB_CABLE);
+        usb.addDefect(new DefectEntity(DefectDto.Type.CONNECTOR_DAMAGE, AnalysisResult.Severity.HIGH,"Conector","Deformación visible"));
+        var id = repository.saveAndFlush(usb).getId();
+        mvc.perform(get("/api/inspections").param("productType","USB_CABLE").param("boxId","BOX-A"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].productType").value("USB_CABLE"))
+                .andExpect(jsonPath("$.content[0].productId").value("BOX-A"));
+        // Request productType cannot replace the stored identity in detail.
+        mvc.perform(get("/api/inspections/{id}",id).param("productType","BOX"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.productType").value("USB_CABLE"))
+                .andExpect(jsonPath("$.defects[0].type").value("CONNECTOR_DAMAGE"));
+        assertThat(queries.stats(null,null).totalInspections()).isEqualTo(5);
+        var onlyUsb = queries.stats(null,null,"USB_CABLE");
+        assertThat(onlyUsb.totalInspections()).isEqualTo(1);
+        assertThat(onlyUsb.totalDefects()).isEqualTo(1);
+        assertThat(onlyUsb.defectsByType()).containsEntry(DefectDto.Type.CONNECTOR_DAMAGE,1L).doesNotContainKey(DefectDto.Type.TEAR);
+        assertThat(onlyUsb.dailyEvolution()).singleElement().extracting(d -> d.totalInspections()).isEqualTo(1L);
+        assertThat(queries.stats(null,null,"BOX").totalInspections()).isEqualTo(4);
+        mvc.perform(get("/api/inspections/stats").param("productType","GENERAL")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/inspections").param("productType","usb")).andExpect(status().isBadRequest());
+    }
+
 }

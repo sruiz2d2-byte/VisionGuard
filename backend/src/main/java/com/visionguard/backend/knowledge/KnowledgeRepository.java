@@ -1,5 +1,7 @@
 package com.visionguard.backend.knowledge;
 
+import com.visionguard.backend.product.ProductType;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.jdbc.core.RowMapper;
@@ -34,12 +36,17 @@ public class KnowledgeRepository {
     }
     @Transactional(timeout=8)
     public void create(UUID id,UUID token,PdfTextProcessor.ValidatedPdf pdf,int pages) {
+        create(id, token, pdf, pages, DocumentProduct.BOX);
+    }
+    @Transactional(timeout=8)
+    public void create(UUID id, UUID token, PdfTextProcessor.ValidatedPdf pdf, int pages, DocumentProduct product) {
+        java.util.Objects.requireNonNull(product);
         jdbc.update("""
             insert into public.quality_documents(id,original_name,storage_bucket,storage_path,mime_type,size_bytes,sha256,page_count,
-              status,embedding_model,embedding_dimensions,original_available,lease_token,uploaded_at,updated_at)
-            values(:id,:name,:bucket,:path,'application/pdf',:bytes,:hash,:pages,'PROCESSING',:model,:dimensions,false,:token,current_timestamp,current_timestamp)
+              status,embedding_model,embedding_dimensions,original_available,lease_token,uploaded_at,updated_at,product_type)
+            values(:id,:name,:bucket,:path,'application/pdf',:bytes,:hash,:pages,'PROCESSING',:model,:dimensions,false,:token,current_timestamp,current_timestamp,:product)
             """,new MapSqlParameterSource().addValue("id",id).addValue("token",token).addValue("name",pdf.name())
-                .addValue("bucket",settings.bucket()).addValue("path",path(id)).addValue("bytes",pdf.bytes().length)
+                .addValue("product",product.name()).addValue("bucket",settings.bucket()).addValue("path",path(id)).addValue("bytes",pdf.bytes().length)
                 .addValue("hash",pdf.hash()).addValue("pages",pages).addValue("model",settings.embeddingModel()).addValue("dimensions",settings.embeddingDimensions()));
     }
     public static String path(UUID id) { return "visionguard/"+id+".pdf"; }
@@ -94,19 +101,28 @@ public class KnowledgeRepository {
         if (jdbc.update("delete from public.quality_documents where id=:id and lease_token=:token and status='DELETING'",Map.of("id",id,"token",token))!=1)
             throw KnowledgeErrors.conflict();
     }
-    public boolean hasReady(List<UUID> documents) {
-        var params=searchParams(documents);
-        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.quality_documents d where d.status='READY' and d.embedding_model=:model and d.embedding_dimensions=:dimensions"
+    @Transactional(timeout=8)
+    public void classify(UUID id, DocumentProduct product) {
+        if (product == null) throw KnowledgeErrors.error(400,"INVALID_DOCUMENT_PRODUCT","Selecciona BOX, USB_CABLE o GENERAL.");
+        if (jdbc.update("update public.quality_documents set product_type=:product,updated_at=current_timestamp where id=:id and status in ('READY','FAILED')",
+                Map.of("product",product.name(),"id",id)) != 1) { find(id); throw KnowledgeErrors.conflict(); }
+    }
+    public boolean hasReady(List<UUID> documents) { return hasReady(documents, ProductType.BOX); }
+    public boolean hasReady(List<UUID> documents, ProductType product) {
+        var params=searchParams(documents).addValue("product",product == null ? "GENERAL" : product.name());
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.quality_documents d where d.status='READY' and d.embedding_model=:model and d.embedding_dimensions=:dimensions and d.product_type in (:product,'GENERAL')"
                 +(documents.isEmpty()?"":" and d.id in (:documents)")+")",params,Boolean.class));
     }
-    public List<Evidence> search(float[] vector,List<UUID> documents) {
-        var params=searchParams(documents).addValue("vector",EmbeddingService.vectorLiteral(vector,settings.embeddingDimensions()))
+    public List<Evidence> search(float[] vector,List<UUID> documents) { return search(vector, documents, ProductType.BOX); }
+    public List<Evidence> search(float[] vector,List<UUID> documents, ProductType product) {
+        var params=searchParams(documents).addValue("product",product == null ? "GENERAL" : product.name()).addValue("vector",EmbeddingService.vectorLiteral(vector,settings.embeddingDimensions()))
                 .addValue("threshold",settings.minSimilarity()).addValue("limit",settings.searchTopK()*2);
         // Materialize compatible generations BEFORE computing cosine distance. No incompatible dimensions are evaluated.
         String sql="""
             with eligible as materialized (
               select c.*,d.original_name from public.quality_document_chunks c join public.quality_documents d on d.id=c.document_id
               where d.status='READY' and d.embedding_model=:model and d.embedding_dimensions=:dimensions
+                and d.product_type in (:product,'GENERAL')
                 and c.embedding_model=:model and c.embedding_dimensions=:dimensions
             """+(documents.isEmpty()?"":" and d.id in (:documents)")+"""
             ) select document_id,original_name,id,page_start,page_end,content,
@@ -127,6 +143,7 @@ public class KnowledgeRepository {
         return new Document(rs.getObject("id",UUID.class),rs.getString("original_name"),rs.getString("mime_type"),rs.getLong("size_bytes"),rs.getInt("page_count"),
                 Status.valueOf(rs.getString("status")),model,dimensions,rs.getObject("uploaded_at",OffsetDateTime.class).toInstant(),
                 rs.getObject("updated_at",OffsetDateTime.class).toInstant(),rs.getString("error_code"),rs.getBoolean("original_available"),
-                model.equals(settings.embeddingModel()) && dimensions==settings.embeddingDimensions());
+                model.equals(settings.embeddingModel()) && dimensions==settings.embeddingDimensions(),
+                rs.getString("product_type") == null ? null : DocumentProduct.valueOf(rs.getString("product_type")));
     }
 }

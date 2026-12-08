@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReportDownloadButton } from './ReportDownloadButton'
 import { InspectionResults } from './InspectionResults'
-import { ReportsPage } from '../pages/ReportsPage'
+import { HistoryPage } from '../pages/HistoryPage'
 import { inspectionsApi } from '../services/api'
 import { downloadInspectionReport } from '../services/reportDownloads'
 import { inspection, jsonResponse, page } from '../test/fixtures'
@@ -178,7 +178,7 @@ describe('contrato y descarga de reportes', () => {
       screen.getByText(/no sustituyen una revisión humana/),
     ).toBeInTheDocument()
   })
-  it('Reportes reutiliza búsqueda, filtros, paginación y descargas del historial', async () => {
+  it('Historial conserva búsqueda, filtros, paginación y descargas individuales', async () => {
     const user = userEvent.setup()
     const list = vi
       .spyOn(inspectionsApi, 'list')
@@ -192,7 +192,7 @@ describe('contrato y descarga de reportes', () => {
       }))
     render(
       <MemoryRouter>
-        <ReportsPage />
+        <HistoryPage />
       </MemoryRouter>,
     )
     expect(
@@ -206,7 +206,7 @@ describe('contrato y descarga de reportes', () => {
       ),
     )
     await user.type(
-      screen.getByLabelText('Identificador de caja'),
+      screen.getByLabelText('Identificador de producto'),
       'CAJA-PRUEBA',
     )
     await user.selectOptions(

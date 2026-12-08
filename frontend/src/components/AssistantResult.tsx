@@ -1,3 +1,4 @@
+import { productLabels } from '../utils/products'
 import { Link } from 'react-router-dom'
 import {
   Bar,
@@ -152,7 +153,10 @@ export function AssistantResult({
                 className="assistant-inspection-link"
                 aria-label={`Ver detalle de ${inspection.boxId}`}
               >
-                <strong>{inspection.boxId}</strong>
+                <strong>
+                  {inspection.boxId} ·{' '}
+                  {productLabels[inspection.productType ?? 'BOX']}
+                </strong>
                 <span>
                   Ver detalle <ArrowUpRight size={15} />
                 </span>
@@ -281,7 +285,10 @@ function DocumentSources({ sources }: { sources: DocumentSource[] }) {
 function AppliedFilters({ response }: { response: AssistantResponse }) {
   const filters = response.appliedFilters
   const items = [
-    filters.boxId && `Caja: ${filters.boxId}`,
+    filters.productType
+      ? `Producto: ${productLabels[filters.productType]}`
+      : 'Productos: cajas y cables USB',
+    filters.boxId && `Identificador: ${filters.boxId}`,
     filters.inspectionId && `Registro: ${filters.inspectionId}`,
     filters.status && `Estado: ${statusLabels[filters.status]}`,
     filters.severity && `Gravedad global: ${severityLabels[filters.severity]}`,

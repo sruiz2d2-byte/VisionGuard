@@ -2,6 +2,7 @@
 CREATE TABLE public.inspections (
     id UUID PRIMARY KEY,
     box_id VARCHAR(255) NOT NULL,
+    product_type VARCHAR(16) NOT NULL DEFAULT 'BOX',
     analyzed_at TIMESTAMP WITH TIME ZONE NOT NULL,
     preliminary_status VARCHAR(30) NOT NULL,
     estimated_severity VARCHAR(10) NOT NULL,

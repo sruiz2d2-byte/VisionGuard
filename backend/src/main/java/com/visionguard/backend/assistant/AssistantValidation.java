@@ -36,6 +36,8 @@ public class AssistantValidation {
         if (f.decisions() == null || f.decisions().size() > Decision.values().length
                 || f.decisions().stream().anyMatch(java.util.Objects::isNull)
                 || f.decisions().stream().distinct().count() != f.decisions().size()) throw invalid();
+        if (f.productType() != null && f.defectType() != null && !f.productType().defects().contains(f.defectType())) throw invalid();
+        if (p.intent() == Intent.PRODUCT_COMPARISON && f.productType() != null) throw invalid();
         var d = p.dates();
         if (d.range() == Range.LAST_DAYS) {
             if (d.days() == null || d.days() < 1 || d.days() > limits.getMaxRangeDays()) throw invalid();

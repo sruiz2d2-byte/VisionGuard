@@ -217,7 +217,7 @@ class AssistantHybridIntegrationTest {
         before=snapshot();
         expectPlan(json.writeValueAsString(hybrid(tear(null,null),new Dates(Range.THIS_WEEK,null,null,null),false)),QUESTION,null);
         var response=assistant.query(new Request(QUESTION,null,null));
-        assertThat(response.answer()).startsWith("En el periodo consultado se registraron 7 inspecciones con roturas, correspondientes a 6 identificadores de caja distintos y 9 hallazgos individuales");
+        assertThat(response.answer()).startsWith("En el periodo consultado se registraron 7 inspecciones con roturas, correspondientes a 6 identificadores de producto distintos y 9 hallazgos individuales");
         assertThat(response.answer()).contains(QUOTE,"[1]","no determinan el cumplimiento").doesNotContain("predominante","83.33","Datos de inspecciones:");
         assertThat(response.answer()).hasSizeLessThan(600);
         assertThat(response.sources().getFirst().excerpt()).isEqualTo(QUOTE);
@@ -253,7 +253,7 @@ class AssistantHybridIntegrationTest {
         assertThat(context.plan().intent()).isEqualTo(Intent.DOCUMENT_QUERY);
         verifyNoInteractions(inspections);
     }
-    @ParameterizedTest @EnumSource(value=Intent.class,names={"DOCUMENT_QUERY","HYBRID_QUERY","CLARIFICATION","OUT_OF_SCOPE"},mode=EnumSource.Mode.EXCLUDE)
+    @ParameterizedTest @EnumSource(value=Intent.class,names={"DOCUMENT_QUERY","HYBRID_QUERY","CLARIFICATION","OUT_OF_SCOPE","PRODUCT_COMPARISON"},mode=EnumSource.Mode.EXCLUDE)
     void originalThirteenOperationsStillExecuteClosedSelectsWithoutRag(Intent intent) {
         var filters=intent==Intent.INSPECTION_DETAIL?new Filters("A",null,null,null,null,null,List.of(),null):tear(null,null);
         var plan=new Plan(intent,filters,new Dates(Range.THIS_WEEK,null,null,null),5,Presentation.SUMMARY);
@@ -284,12 +284,20 @@ class AssistantHybridIntegrationTest {
         return new Plan(Intent.HYBRID_QUERY,filters,dates,5,Presentation.SUMMARY,followUp,new Knowledge(DOCUMENT_QUERY,List.of(DOCUMENT_ID)));
     }
     private Filters tear(com.visionguard.backend.dto.AnalysisResult.Severity global,com.visionguard.backend.dto.AnalysisResult.Severity individual) {
-        return new Filters(null,null,null,global,com.visionguard.backend.dto.DefectDto.Type.TEAR,individual,List.of(),null);
+        return new Filters(null,null,null,global,com.visionguard.backend.dto.DefectDto.Type.TEAR,individual,List.of(),null,com.visionguard.backend.product.ProductType.BOX);
     }
     private void expectPlan(String plan,String question,Context context) {
         expectPlan(plan,question,context,"stop");
     }
     private void expectPlan(String plan,String question,Context context,String finish) {
+        try {
+            var node=json.readTree(plan);
+            if (node != null && node.path("filters").isObject() && !node.path("filters").hasNonNull("productType")) {
+                ((tools.jackson.databind.node.ObjectNode)node.path("filters")).put("productType","BOX");
+                plan=json.writeValueAsString(node);
+            }
+        } catch (tools.jackson.core.JacksonException ignored) { /* malformed JSON remains malformed */ }
+        final String returnedPlan=plan;
         server.expect(requestTo("https://openrouter.test/api/v1/chat/completions")).andExpect(request->{
             var payload=json.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());
             var sent=json.readTree(payload.path("messages").path(1).path("content").asString());
@@ -299,7 +307,7 @@ class AssistantHybridIntegrationTest {
             assertThat(sent.path("question").asString()).isEqualTo(question);
             assertThat(sent.path("context")).isEqualTo(json.valueToTree(context));
         }).andRespond(withSuccess(json.writeValueAsString(Map.of("choices",List.of(Map.of("finish_reason",finish,
-                "message",Map.of("content",plan))))),MediaType.APPLICATION_JSON));
+                "message",Map.of("content",returnedPlan))))),MediaType.APPLICATION_JSON));
     }
     @Test void truncatedInterpretationStopsBeforeAllDataSourcesAndDoesNotRetry() {
         expectPlan("{\"intent\":\"HYBRID_QUERY\",",QUESTION,null,"length");
@@ -352,7 +360,7 @@ class AssistantHybridIntegrationTest {
     }
     private UUID inspection(String box,String instant,String severity) {
         UUID id=UUID.randomUUID();
-        jdbc.update("insert into public.inspections values (?,?,?,?,?,?,?,null,null)",id,box,OffsetDateTime.parse(instant),
+        jdbc.update("insert into public.inspections(id,box_id,analyzed_at,preliminary_status,estimated_severity,description,recommendations,image_path,ai_model) values (?,?,?,?,?,?,?,null,null)",id,box,OffsetDateTime.parse(instant),
                 "DEFECTS_DETECTED",severity,"Descripción de prueba","[]");
         return id;
     }

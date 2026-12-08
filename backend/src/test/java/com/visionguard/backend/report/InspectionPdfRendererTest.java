@@ -180,4 +180,17 @@ class InspectionPdfRendererTest {
     private byte[] render(InspectionDetail data, InspectionImage image) throws IOException { return renderer.render(data, image, GENERATED, mexico); }
     private String extract(byte[] bytes) throws IOException { try (var document = Loader.loadPDF(bytes)) { return text(document); } }
     private String text(PDDocument document) throws IOException { return new PDFTextStripper().getText(document).replaceAll("\\s+", " "); }
+
+    @Test void usbPdfUsesProductCategoriesLimitationsAndExistingQualityDecisionSnapshot() throws Exception {
+        var original=inspection(PreliminaryStatus.DEFECTS_DETECTED,Severity.HIGH,null);
+        var usb=new InspectionDetail(original.inspectionId(),"USB-PDF",original.analyzedAt(),original.preliminaryStatus(),
+                List.of(new DefectDto(DefectDto.Type.INSULATION_DAMAGE,Severity.HIGH,"Cable","Aislamiento roto")),Severity.HIGH,
+                "Daño visible",List.of("Separar para revisión"),null,"mock/vision",com.visionguard.backend.product.ProductType.USB_CABLE);
+        var cycle=new com.visionguard.backend.decision.InspectionDecision(java.util.UUID.randomUUID(),usb.inspectionId(),java.util.UUID.randomUUID(),
+                com.visionguard.backend.decision.DecisionStatus.AUTO_REJECTED,60,usb.analyzedAt(),usb.analyzedAt(),usb.analyzedAt().plusSeconds(60),usb.analyzedAt().plusSeconds(60));
+        var decision=new com.visionguard.backend.decision.DecisionLookup(com.visionguard.backend.decision.DecisionLookup.Availability.REGISTERED,cycle,usb.analyzedAt().plusSeconds(90));
+        var pdf=renderer.render(usb,null,usb.analyzedAt().plusSeconds(90),mexico,decision);
+        assertThat(extract(pdf)).contains("Cable USB","USB-PDF","Aislamiento dañado","Aislamiento roto","AUTO_REJECTED","no verifica carga");
+    }
+
 }

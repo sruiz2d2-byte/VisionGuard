@@ -4,7 +4,7 @@ import { PageHeading } from '../components/PageHeading'
 import { useApiQuery } from '../hooks/useApiQuery'
 import { knowledgeApi } from '../services/knowledgeApi'
 import { formatDate } from '../utils/format'
-import type { QualityDocument } from '../types/knowledge'
+import type { DocumentProduct, QualityDocument } from '../types/knowledge'
 import './documents.css'
 
 const labels = {
@@ -28,6 +28,7 @@ const errors: Record<string, string> = {
     'El PDF original ya no está disponible. Elimina este registro y vuelve a cargarlo.',
 }
 export function DocumentsPage() {
+  const [productType, setProductType] = useState<DocumentProduct>('BOX')
   const [page, setPage] = useState(0)
   const capabilities = useApiQuery(
     useCallback((signal: AbortSignal) => knowledgeApi.capabilities(signal), []),
@@ -154,7 +155,7 @@ export function DocumentsPage() {
               event.preventDefault()
               if (file)
                 void run(
-                  (signal) => knowledgeApi.upload(file, signal),
+                  (signal) => knowledgeApi.upload(file, signal, productType),
                   'Documento procesado y disponible para consulta.',
                 )
             }}
@@ -175,6 +176,26 @@ export function DocumentsPage() {
                 indexarlo y responder consultas. Puede generar costes.
               </p>
             </div>
+            <label className="field">
+              <span>Producto del manual</span>
+              <select
+                value={productType}
+                disabled={busy}
+                onChange={(event) =>
+                  setProductType(event.target.value as DocumentProduct)
+                }
+              >
+                <option value="BOX">Caja de cartón</option>
+                <option value="USB_CABLE">Cable USB</option>
+                <option value="GENERAL">
+                  General: aplicable a ambos productos
+                </option>
+              </select>
+            </label>
+            <p>
+              Usa General únicamente si el contenido aplica realmente a cajas y
+              cables USB.
+            </p>
             <label htmlFor="quality-pdf">Seleccionar PDF</label>
             <input
               ref={input}
@@ -242,6 +263,38 @@ export function DocumentsPage() {
                   <FileText size={22} aria-hidden="true" />
                   <div className="document-information">
                     <h3>{doc.originalName}</h3>
+                    <label className="field">
+                      <span>Clasificación de {doc.originalName}</span>
+                      <select
+                        value={doc.productType ?? ''}
+                        disabled={
+                          busy ||
+                          doc.status === 'PROCESSING' ||
+                          doc.status === 'DELETING'
+                        }
+                        onChange={(event) => {
+                          if (event.target.value)
+                            void run(
+                              (signal) =>
+                                knowledgeApi.classify(
+                                  doc.id,
+                                  event.target.value as DocumentProduct,
+                                  signal,
+                                ),
+                              'Clasificación actualizada.',
+                            )
+                        }}
+                      >
+                        <option value="" disabled>
+                          Sin clasificación: excluido de consultas
+                        </option>
+                        <option value="BOX">Caja de cartón</option>
+                        <option value="USB_CABLE">Cable USB</option>
+                        <option value="GENERAL">
+                          General: ambos productos
+                        </option>
+                      </select>
+                    </label>
                     <p>
                       {doc.pageCount} páginas · {formatDate(doc.uploadedAt)}
                     </p>

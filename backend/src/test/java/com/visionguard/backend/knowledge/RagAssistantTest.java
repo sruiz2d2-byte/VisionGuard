@@ -17,13 +17,13 @@ class RagAssistantTest {
     private final AssistantDataService data=mock(AssistantDataService.class);
     private final AssistantAnswerService answers=mock(AssistantAnswerService.class);
     private final Clock clock=Clock.fixed(Instant.parse("2026-12-05T18:00:00Z"),ZoneOffset.UTC);
-    private Plan plan(Intent intent) { return new Plan(intent,new Filters(null,null,null,null,com.visionguard.backend.dto.DefectDto.Type.TEAR,null,List.of(),null),
+    private Plan plan(Intent intent) { return new Plan(intent,new Filters(null,null,null,null,com.visionguard.backend.dto.DefectDto.Type.TEAR,null,List.of(),null,com.visionguard.backend.product.ProductType.BOX),
             new Dates(Range.THIS_WEEK,null,null,null),5,Presentation.SUMMARY,false,new Knowledge("Criterios documentados para roturas",List.of())); }
     private Response structured() { return new Response("Se registraron 2 inspecciones con roturas.",Intent.INSPECTION_SEARCH,null,
             List.of(new Metric("totalInspections","Inspecciones",java.math.BigDecimal.valueOf(2),"count")),List.of(),Filters.empty(),null,null,List.of(),null,clock.instant()); }
     private RagAssistantService rag() { return new RagAssistantService(settings,retrieval,grounded,data,answers,clock); }
     private void prepare() {
-        when(retrieval.retrieve(anyString(),anyList())).thenReturn(List.of());
+        when(retrieval.retrieveScoped(anyString(),anyList(),any())).thenReturn(new DocumentRetrievalService.Retrieval(true,List.of()));
         when(grounded.answer(anyString(),anyList())).thenReturn(new GroundedAnswer(GroundedAnswerService.NO_EVIDENCE,List.of(),List.of()));
         when(answers.explain(any(),any())).thenReturn(structured());
         when(answers.explainHybrid(any(),any())).thenReturn(structured());
@@ -67,7 +67,7 @@ class RagAssistantTest {
     }
     @Test void documentEndpointReturnsStructuredSourcesFromVerifiedRetrievedEvidence() throws Exception {
         var e=new Evidence(UUID.randomUUID(),"Manual.pdf",UUID.randomUUID(),4,4,RagTestSupport.text(),.8);
-        when(retrieval.retrieve(anyString(),anyList())).thenReturn(List.of(e));
+        when(retrieval.retrieveScoped(anyString(),anyList(),any())).thenReturn(new DocumentRetrievalService.Retrieval(true,List.of(e)));
         var provider=mock(RagOpenRouterClient.class);
         when(provider.completion(anyMap())).thenAnswer(inv->GroundingTestResponses.response(inv.getArgument(0),e.chunkId()));
         var groundedReal=new GroundedAnswerService(provider,"test/chat");
@@ -85,6 +85,51 @@ class RagAssistantTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.sources[0].documentId").value(e.documentId().toString()))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.sources[0].chunkId").value(e.chunkId().toString()))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.sources[0].pageStart").value(4));
+        verifyNoInteractions(data,answers);
+    }
+
+    @Test void usbHybridCombinesCountsAndVerifiedUsbCitationsAndReportsMissingManual() {
+        prepare();
+        var filters=new Filters(null,null,null,null,com.visionguard.backend.dto.DefectDto.Type.INSULATION_DAMAGE,null,List.of(),null,
+                com.visionguard.backend.product.ProductType.USB_CABLE);
+        var p=new Plan(Intent.HYBRID_QUERY,filters,Dates.all(),5,Presentation.SUMMARY,false,new Knowledge("Manual USB sobre aislamiento dañado",List.of()));
+        var e=new Evidence(UUID.randomUUID(),"Manual USB DEMO.pdf",UUID.randomUUID(),2,2,"Aislamiento deteriorado: separar para revisión humana.",.9);
+        when(retrieval.retrieveScoped(anyString(),anyList(),eq(com.visionguard.backend.product.ProductType.USB_CABLE)))
+                .thenReturn(new DocumentRetrievalService.Retrieval(true,List.of(e)));
+        var provider=mock(RagOpenRouterClient.class);
+        when(provider.completion(anyMap())).thenAnswer(inv -> GroundingTestResponses.response(inv.getArgument(0),e.chunkId()));
+        var service=new RagAssistantService(settings,retrieval,new GroundedAnswerService(provider,"mock/chat"),data,answers,clock);
+        var response=service.query("¿Cuántos cables y qué dice el manual USB?",p);
+        assertThat(response.sources()).singleElement().satisfies(source -> {
+            assertThat(source.documentId()).isEqualTo(e.documentId());
+            assertThat(source.chunkId()).isEqualTo(e.chunkId());
+            assertThat(source.excerpt()).isEqualTo(e.text());
+        });
+        verify(data).execute(argThat(plan -> plan.filters().productType()==com.visionguard.backend.product.ProductType.USB_CABLE));
+        clearInvocations(provider);
+        when(retrieval.retrieveScoped(anyString(),anyList(),eq(com.visionguard.backend.product.ProductType.USB_CABLE)))
+                .thenReturn(new DocumentRetrievalService.Retrieval(false,List.of()));
+        var missing=service.query("Manual USB",p);
+        assertThat(missing.answer()).contains("No hay un manual cargado y compatible de Cable USB");
+        assertThat(missing.sources()).isEmpty();
+        verifyNoInteractions(provider);
+    }
+
+
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.EnumSource(value=com.visionguard.backend.product.ProductType.class)
+    void exclusiveDefectScopesGenericManualQuestionsWithoutFallingBackToTheOtherProduct(com.visionguard.backend.product.ProductType product) {
+        prepare();
+        var defect=product==com.visionguard.backend.product.ProductType.BOX?com.visionguard.backend.dto.DefectDto.Type.TEAR:com.visionguard.backend.dto.DefectDto.Type.INSULATION_DAMAGE;
+        var interpreter=mock(AssistantInterpreter.class);
+        var unscoped=new Plan(Intent.DOCUMENT_QUERY,new Filters(null,null,null,null,defect,null,List.of(),null),Dates.all(),5,Presentation.SUMMARY);
+        when(interpreter.interpret(any())).thenReturn(unscoped);
+        when(retrieval.retrieveScoped(anyString(),anyList(),eq(product))).thenReturn(new DocumentRetrievalService.Retrieval(false,List.of()));
+        @SuppressWarnings("unchecked") ObjectProvider<RagAssistantService> optional=mock(ObjectProvider.class);
+        when(optional.getIfAvailable()).thenReturn(rag());
+        var service=new AssistantService(new AssistantValidation(new AssistantProperties()),interpreter,data,answers,clock,optional);
+        var result=service.query(new Request("¿Qué indica el manual sobre este defecto?",null,null));
+        assertThat(result.appliedFilters().productType()).isEqualTo(product);
+        verify(retrieval).retrieveScoped(anyString(),anyList(),eq(product));
         verifyNoInteractions(data,answers);
     }
 }

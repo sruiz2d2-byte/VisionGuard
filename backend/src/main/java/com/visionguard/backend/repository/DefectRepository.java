@@ -15,9 +15,12 @@ public interface DefectRepository extends JpaRepository<DefectEntity, UUID> {
             from public.defects d join public.inspections i on i.id = d.inspection_id
             where (cast(:from as timestamp with time zone) is null or i.analyzed_at >= cast(:from as timestamp with time zone))
               and (cast(:to as timestamp with time zone) is null or i.analyzed_at <= cast(:to as timestamp with time zone))
+              and (cast(:product as varchar) is null or i.product_type = cast(:product as varchar))
             group by d.type
             """, nativeQuery = true)
-    List<TypeCount> countByType(@Param("from") Instant from, @Param("to") Instant to);
+    List<TypeCount> countByType(@Param("from") Instant from, @Param("to") Instant to, @Param("product") String product);
+
+    default List<TypeCount> countByType(Instant from, Instant to) { return countByType(from, to, null); }
 
     interface TypeCount {
         String getType();

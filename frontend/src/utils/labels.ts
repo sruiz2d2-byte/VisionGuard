@@ -22,6 +22,12 @@ export const defectLabels: Record<DefectType, string> = {
   DEFORMATION: 'Deformación',
   OPEN_PACKAGING: 'Embalaje abierto',
   LABEL_ISSUE: 'Problema de etiqueta',
+  INSULATION_DAMAGE: 'Aislamiento dañado',
+  EXPOSED_WIRES: 'Conductores expuestos',
+  CONNECTOR_DAMAGE: 'Conector dañado',
+  STRAIN_RELIEF_DAMAGE: 'Unión cable-conector dañada',
+  VISIBLE_CORROSION: 'Corrosión visible',
+  CABLE_CUT: 'Cable cortado',
 }
 export const severityColors: Record<Severity, string> = {
   NONE: 'var(--success)',

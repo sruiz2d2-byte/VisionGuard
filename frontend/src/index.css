@@ -840,7 +840,7 @@ tbody tr:hover {
 }
 .history-filter-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1.2fr 1fr 1fr 1fr;
+  grid-template-columns: 1.1fr 1.4fr 1.2fr 0.9fr 1fr 1fr;
   gap: 14px;
 }
 .history-filter-grid input[type='date'] {
@@ -2408,4 +2408,13 @@ select,
 .decision-badge.decision-NOT_REGISTERED {
   background: var(--surface-subtle);
   color: var(--text-muted);
+}
+
+/* Keep the accessible file input from inheriting full-width form geometry. */
+.drop-zone input.sr-only {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  border: 0;
 }

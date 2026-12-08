@@ -186,6 +186,75 @@ final class PdfReportDocument implements AutoCloseable {
         y -= 28;
     }
 
+    /** Tabla de ancho variable para consolidados. Divide cualquier celda larga y repite encabezados. */
+    void consolidatedTable(List<String> headers, float[] proportions, List<List<String>> rows) throws IOException {
+        float[] widths = new float[proportions.length];
+        for (int i = 0; i < widths.length; i++) widths[i] = WIDTH * proportions[i];
+        var heading = new ArrayList<List<String>>();
+        for (int i = 0; i < headers.size(); i++) heading.add(wrap(headers.get(i), widths[i] - 10, 8, true));
+        float headerHeight = heading.stream().mapToInt(List::size).max().orElse(1) * 12 + 12;
+        ensure(headerHeight + 38);
+        consolidatedHeader(heading, widths, headerHeight);
+        for (int row = 0; row < rows.size(); row++) {
+            var cells = new ArrayList<List<String>>();
+            for (int i = 0; i < widths.length; i++) cells.add(wrap(rows.get(row).get(i), widths[i] - 10, 8, false));
+            int count = cells.stream().mapToInt(List::size).max().orElse(1);
+            int offset = 0;
+            while (offset < count) {
+                int available = (int) ((y - BOTTOM - 12) / 12);
+                // Mantener juntas las filas que caben completas en una página nueva.
+                float pageCapacity = PDRectangle.A4.getHeight() - MARGIN - 60 - headerHeight - BOTTOM;
+                if (available < 1 || (offset == 0 && count > available && count * 12 + 12 <= pageCapacity)) {
+                    newPage();
+                    consolidatedHeader(heading, widths, headerHeight);
+                    available = (int) ((y - BOTTOM - 12) / 12);
+                }
+                int take = Math.min(count - offset, available);
+                float height = take * 12 + 12;
+                fill(MARGIN, y - height, WIDTH, height, row % 2 == 0 ? LIGHT : Color.WHITE);
+                float x = MARGIN;
+                for (int col = 0; col < widths.length; col++) {
+                    var cell = cells.get(col);
+                    for (int j = 0; j < take && offset + j < cell.size(); j++)
+                        text(cell.get(offset + j), x + 5, y - 14 - j * 12, 8, false, NAVY);
+                    if (col == 0 && offset >= cell.size())
+                        text("(continúa)", x + 5, y - 14, 8, false, GRAY);
+                    line(x, y, x, y - height, BORDER);
+                    x += widths[col];
+                }
+                line(x, y, x, y - height, BORDER);
+                line(MARGIN, y - height, MARGIN + WIDTH, y - height, BORDER);
+                y -= height;
+                offset += take;
+            }
+        }
+        y -= 16;
+    }
+
+    private void consolidatedHeader(List<List<String>> cells, float[] widths, float height) throws IOException {
+        fill(MARGIN, y - height, WIDTH, height, NAVY);
+        float x = MARGIN;
+        for (int i = 0; i < cells.size(); i++) {
+            for (int j = 0; j < cells.get(i).size(); j++)
+                text(cells.get(i).get(j), x + 5, y - 14 - j * 12, 8, true, Color.WHITE);
+            x += widths[i];
+        }
+        y -= height;
+    }
+
+    void defectBar(String label, long count, long maximum, Color color) throws IOException {
+        var lines = wrap(label, WIDTH * .53f, 9, false);
+        float height = Math.max(26, lines.size() * 13 + 9);
+        ensure(height);
+        for (int j = 0; j < lines.size(); j++) text(lines.get(j), MARGIN, y - 12 - j * 13, 9, false, NAVY);
+        float left = MARGIN + WIDTH * .56f;
+        float barWidth = WIDTH * .34f;
+        fill(left, y - 15, barWidth, 10, LIGHT);
+        if (maximum > 0 && count > 0) fill(left, y - 15, barWidth * count / maximum, 10, color);
+        text(Long.toString(count), left + barWidth + 9, y - 13, 9, true, NAVY);
+        y -= height;
+    }
+
     void finish() throws IOException {
         if (escapedUnicode) paragraph("Nota tipográfica: los caracteres que no contiene la fuente se conservan mediante su código Unicode [U+XXXX].");
         stream.close(); stream = null;

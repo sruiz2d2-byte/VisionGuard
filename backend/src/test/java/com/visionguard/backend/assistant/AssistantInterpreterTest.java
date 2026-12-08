@@ -259,4 +259,17 @@ class AssistantInterpreterTest {
     private String envelope(String content, String finish) {
         return mapper.writeValueAsString(Map.of("choices", List.of(Map.of("finish_reason", finish, "message", Map.of("content", content)))));
     }
+
+    @ParameterizedTest @ValueSource(strings={"INSULATION_DAMAGE","EXPOSED_WIRES","CONNECTOR_DAMAGE","STRAIN_RELIEF_DAMAGE","VISIBLE_CORROSION","CABLE_CUT"})
+    void interpretsClosedUsbProductFiltersAndRejectsCrossProductAndUnknownTypes(String defect) {
+        var filters = new Filters(null,null,null,null,com.visionguard.backend.dto.DefectDto.Type.valueOf(defect),null,List.of(),null,
+                com.visionguard.backend.product.ProductType.USB_CABLE);
+        var p = new Plan(Intent.INSPECTION_COUNT, filters, Dates.all(), 5, Presentation.SUMMARY);
+        var json = mapper.writeValueAsString(p);
+        assertThat(interpreter.parsePlan(json).filters()).isEqualTo(filters);
+        assertThatThrownBy(() -> interpreter.parsePlan(json.replace("USB_CABLE","BOX"))).isInstanceOf(InspectionException.class);
+        assertThatThrownBy(() -> interpreter.parsePlan(json.replace("USB_CABLE","GENERAL"))).isInstanceOf(InspectionException.class);
+        assertThatThrownBy(() -> interpreter.parsePlan(json.replace(defect,"ELECTRICAL_FAILURE"))).isInstanceOf(InspectionException.class);
+    }
+
 }

@@ -2,6 +2,7 @@ import { ApiError, request } from './api'
 import type { AssistantRequest, AssistantResponse } from '../types/assistant'
 import { defectLabels, severityLabels, statusLabels } from '../utils/labels'
 import { decisionLabels } from '../utils/decisions'
+import { isProductType } from '../utils/products'
 import { isDocumentSource } from './knowledgeApi'
 
 const intents = [
@@ -17,6 +18,7 @@ const intents = [
   'DECISION_BREAKDOWN',
   'DECISION_SEARCH',
   'PERIOD_COMPARISON',
+  'PRODUCT_COMPARISON',
   'QUALITY_OVERVIEW',
   'CLARIFICATION',
   'OUT_OF_SCOPE',
@@ -74,6 +76,8 @@ function checked(value: unknown): AssistantResponse {
     !strings(value.warnings, 30) ||
     (value.period !== null && !period(value.period)) ||
     !isObject(value.appliedFilters) ||
+    (value.appliedFilters.productType != null &&
+      !isProductType(value.appliedFilters.productType)) ||
     (value.context !== null &&
       (!isObject(value.context) ||
         value.context.version !== 1 ||
@@ -94,6 +98,7 @@ function checked(value: unknown): AssistantResponse {
         isObject(r) &&
         uuid(r.inspectionId) &&
         text(r.boxId) &&
+        (r.productType === undefined || isProductType(r.productType)) &&
         date(r.analyzedAt) &&
         text(r.preliminaryStatus) &&
         Object.hasOwn(statusLabels, r.preliminaryStatus) &&

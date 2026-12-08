@@ -8,6 +8,7 @@ import type {
 export const inspection: InspectionDetail = {
   inspectionId: '00000000-0000-4000-8000-000000000001',
   boxId: 'CAJA-PRUEBA',
+  productType: 'BOX',
   analyzedAt: '2026-12-03T14:15:00Z',
   preliminaryStatus: 'DEFECTS_DETECTED',
   estimatedSeverity: 'HIGH',

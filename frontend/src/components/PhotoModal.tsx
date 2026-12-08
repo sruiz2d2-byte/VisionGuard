@@ -95,7 +95,7 @@ export function PhotoModal({
           ) : (
             <img
               src={src}
-              alt={`Fotografía ampliada de la caja ${boxId}`}
+              alt={`Fotografía ampliada del producto ${boxId}`}
               onError={() => setFailed(true)}
             />
           )}

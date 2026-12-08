@@ -1,5 +1,7 @@
 package com.visionguard.backend.service;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.InspectionResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,20 +35,30 @@ public class InspectionService {
 
     @Transactional(propagation = Propagation.NEVER)
     public InspectionResponse analyze(String boxId, MultipartFile image) {
+        return analyze(boxId, image, ProductType.BOX);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public InspectionResponse analyze(String boxId, MultipartFile image, ProductType productType) {
+        java.util.Objects.requireNonNull(productType);
         if (boxId == null || boxId.isBlank() || boxId.length() > 100
                 || boxId.codePoints().anyMatch(Character::isISOControl)) {
             throw new InspectionException(HttpStatus.BAD_REQUEST, "INVALID_BOX_ID",
                     "boxId es obligatorio, admite hasta 100 caracteres y no admite caracteres de control.");
         }
         var validatedImage = images.validate(image);
-        var result = openRouter.analyze(validatedImage);
+        var result = productType == ProductType.BOX ? openRouter.analyze(validatedImage)
+                : openRouter.analyze(validatedImage, productType);
         var analysis = result.analysis();
+        productType.validate(analysis);
         var analyzedAt = Instant.now(clock);
         var imagePath = storage.upload(validatedImage);
         UUID inspectionId;
         try {
             // Incluye errores del INSERT y de la confirmación de la transacción del servicio independiente.
-            inspectionId = persistence.save(boxId.strip(), analyzedAt, analysis, result.aiModel(), imagePath);
+            inspectionId = productType == ProductType.BOX
+                    ? persistence.save(boxId.strip(), analyzedAt, analysis, result.aiModel(), imagePath)
+                    : persistence.save(boxId.strip(), analyzedAt, analysis, result.aiModel(), imagePath, productType);
         } catch (RuntimeException ex) {
             // El proxy transaccional ya revirtió/cerró la transacción antes de intentar la compensación.
             try {
@@ -60,6 +72,6 @@ public class InspectionService {
                     "No se pudo confirmar el guardado de la inspección. Inténtalo más tarde.");
         }
         return new InspectionResponse(inspectionId, boxId.strip(), analyzedAt, analysis.preliminaryStatus(),
-                analysis.defects(), analysis.estimatedSeverity(), analysis.description(), analysis.recommendations(), imagePath);
+                analysis.defects(), analysis.estimatedSeverity(), analysis.description(), analysis.recommendations(), imagePath, productType);
     }
 }

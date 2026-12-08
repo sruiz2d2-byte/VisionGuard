@@ -6,10 +6,19 @@ import java.util.UUID;
 
 public final class KnowledgeContracts {
     private KnowledgeContracts() { }
+    public enum DocumentProduct { BOX, USB_CABLE, GENERAL }
     public enum Status { PROCESSING, READY, FAILED, DELETING }
     public record Document(UUID id, String originalName, String mimeType, long sizeBytes, int pageCount,
             Status status, String embeddingModel, int embeddingDimensions, Instant uploadedAt, Instant updatedAt,
-            String errorCode, boolean originalAvailable, boolean indexCompatible) { }
+            String errorCode, boolean originalAvailable, boolean indexCompatible, DocumentProduct productType) {
+        public Document(UUID id, String originalName, String mimeType, long sizeBytes, int pageCount,
+                Status status, String embeddingModel, int embeddingDimensions, Instant uploadedAt, Instant updatedAt,
+                String errorCode, boolean originalAvailable, boolean indexCompatible) {
+            this(id, originalName, mimeType, sizeBytes, pageCount, status, embeddingModel, embeddingDimensions,
+                    uploadedAt, updatedAt, errorCode, originalAvailable, indexCompatible, DocumentProduct.BOX);
+        }
+    }
+    public record Classification(DocumentProduct productType) { }
     /** Internal storage identifiers are never part of public document metadata. */
     public record StoredDocument(Document metadata, String storageBucket, String storagePath, String hash) { }
     public record DocumentPage(List<Document> content, int page, int size, long totalElements) { }

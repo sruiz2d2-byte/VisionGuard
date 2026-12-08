@@ -30,19 +30,25 @@ public interface InspectionRepository extends JpaRepository<InspectionEntity, UU
             from public.inspections
             where (cast(:from as timestamp with time zone) is null or analyzed_at >= cast(:from as timestamp with time zone))
               and (cast(:to as timestamp with time zone) is null or analyzed_at <= cast(:to as timestamp with time zone))
+              and (cast(:product as varchar) is null or product_type = cast(:product as varchar))
             group by preliminary_status, estimated_severity
             """, nativeQuery = true)
-    List<StatusSeverityCount> countByStatusAndSeverity(@Param("from") Instant from, @Param("to") Instant to);
+    List<StatusSeverityCount> countByStatusAndSeverity(@Param("from") Instant from, @Param("to") Instant to, @Param("product") String product);
+
+    default List<StatusSeverityCount> countByStatusAndSeverity(Instant from, Instant to) { return countByStatusAndSeverity(from, to, null); }
 
     @Query(value = """
             select to_char(analyzed_at at time zone 'UTC', 'YYYY-MM-DD') as "day", count(*) as "total"
             from public.inspections
             where (cast(:from as timestamp with time zone) is null or analyzed_at >= cast(:from as timestamp with time zone))
               and (cast(:to as timestamp with time zone) is null or analyzed_at <= cast(:to as timestamp with time zone))
+              and (cast(:product as varchar) is null or product_type = cast(:product as varchar))
             group by to_char(analyzed_at at time zone 'UTC', 'YYYY-MM-DD')
             order by "day"
             """, nativeQuery = true)
-    List<DailyCount> countDaily(@Param("from") Instant from, @Param("to") Instant to);
+    List<DailyCount> countDaily(@Param("from") Instant from, @Param("to") Instant to, @Param("product") String product);
+
+    default List<DailyCount> countDaily(Instant from, Instant to) { return countDaily(from, to, null); }
 
     interface StatusSeverityCount {
         String getPreliminaryStatus();

@@ -20,7 +20,13 @@ import {
   validateImageContent,
 } from '../utils/validation'
 
+import type { ProductType } from '../types/inspection'
+import { ProductSelect } from '../components/ProductSelect'
+import { productDefects } from '../utils/products'
+import { defectLabels } from '../utils/labels'
+
 export function NewInspectionPage() {
+  const [productType, setProductType] = useState<ProductType>('BOX')
   const [boxId, setBoxId] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -117,7 +123,7 @@ export function NewInspectionPage() {
       <PageHeading
         eyebrow="INSPECCIÓN VISUAL"
         title="Nueva inspección"
-        description="Carga una fotografía de la caja y obtén una evaluación preliminar con IA."
+        description="Carga una fotografía del producto y obtén una evaluación preliminar con IA."
       />
       <AiNotice />
       <div className="upload-columns">
@@ -130,26 +136,36 @@ export function NewInspectionPage() {
             setBoxError(idError)
             if (!file) setFileError('Selecciona una fotografía para analizar.')
             if (idError || !file) return
-            void analyze(boxId, file)
+            void analyze(boxId, file, productType)
           }}
         >
           <div className="panel-heading">
             <div>
               <h2>Datos de la inspección</h2>
-              <p>Una caja, una fotografía, una evaluación.</p>
+              <p>Un producto, una fotografía, una evaluación.</p>
             </div>
             <ScanLine size={21} className="text-blue" />
           </div>
           <div className="upload-form-body">
+            <ProductSelect
+              value={productType}
+              disabled={pending}
+              onChange={(value) => {
+                if (value) setProductType(value)
+              }}
+            />
             <label className="field">
               <span>
-                Identificador de caja <span className="required">*</span>
+                {productType === 'BOX'
+                  ? 'Identificador de caja'
+                  : 'Identificador de producto'}{' '}
+                <span className="required">*</span>
               </span>
               <input
                 value={boxId}
                 maxLength={100}
                 disabled={pending}
-                placeholder="Introduce el identificador de la caja"
+                placeholder="Introduce el identificador del producto"
                 aria-invalid={Boolean(boxError)}
                 aria-describedby={boxError ? 'box-error' : 'box-hint'}
                 onChange={(e) => {
@@ -159,7 +175,8 @@ export function NewInspectionPage() {
               />
             </label>
             <p id="box-hint" className="field-hint">
-              Hasta 100 caracteres. Puedes volver a inspeccionar una misma caja.
+              Hasta 100 caracteres. Puedes volver a inspeccionar el mismo
+              producto.
             </p>
             {boxError && (
               <p id="box-error" className="field-error" role="alert">
@@ -167,7 +184,7 @@ export function NewInspectionPage() {
               </p>
             )}
             <div className="upload-label">
-              Fotografía de la caja <span className="required">*</span>
+              Fotografía del producto <span className="required">*</span>
             </div>
             <div
               className={`drop-zone ${dragging ? 'is-dragging' : ''} ${file ? 'has-preview' : ''}`}
@@ -293,7 +310,9 @@ export function NewInspectionPage() {
                 ? 'Analizando…'
                 : validating
                   ? 'Validando fotografía…'
-                  : 'Analizar caja'}
+                  : productType === 'BOX'
+                    ? 'Analizar caja'
+                    : 'Analizar cable USB'}
             </button>
           </div>
         </form>
@@ -313,9 +332,10 @@ export function NewInspectionPage() {
               <div>
                 <Camera size={21} />
                 <div>
-                  <h3>La caja completa y enfocada</h3>
+                  <h3>El producto completo y enfocado</h3>
                   <p>
-                    Incluye los bordes y las caras que quieres inspeccionar.
+                    Incluye las superficies y los conectores que quieres
+                    inspeccionar.
                   </p>
                 </div>
               </div>
@@ -325,7 +345,7 @@ export function NewInspectionPage() {
                   <h3>Detalles visibles</h3>
                   <p>
                     Acerca los posibles daños sin perder el contexto del
-                    empaque.
+                    producto.
                   </p>
                 </div>
               </div>
@@ -334,12 +354,15 @@ export function NewInspectionPage() {
           <div className="guidance-note">
             <h3>¿Qué puede detectar?</h3>
             <p>
-              Abolladuras, roturas, deformaciones, embalajes abiertos y
-              problemas de etiqueta visibles en la imagen.
+              {productDefects[productType]
+                .map((type) => defectLabels[type])
+                .join(', ')}
+              .
             </p>
             <p>
-              Una fotografía no permite evaluar daños internos ni todas las
-              caras de una caja.
+              {productType === 'BOX'
+                ? 'Una fotografía no permite evaluar daños internos ni todas las caras de una caja.'
+                : 'La inspección es visual: no verifica carga, transmisión de datos, continuidad, funcionamiento ni conformidad eléctrica. Incluye el cable y sus conectores USB-A, USB-C o micro-USB.'}
             </p>
           </div>
         </aside>

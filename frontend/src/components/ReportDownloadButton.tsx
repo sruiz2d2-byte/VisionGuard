@@ -18,7 +18,7 @@ export function ReportDownloadButton({
         className={`button ${compact ? 'ghost report-button-compact' : 'secondary'}`}
         disabled={pending}
         aria-busy={pending}
-        aria-label={`${pending ? 'Generando PDF' : 'Descargar PDF'} de la caja ${boxId}, ${id}`}
+        aria-label={`${pending ? 'Generando PDF' : 'Descargar PDF'} del producto ${boxId}, ${id}`}
         onClick={() => void download()}
       >
         {pending ? (

@@ -59,7 +59,7 @@ public class NotificationMailService {
         String title = inspection.preliminaryStatus() == DEFECTS_DETECTED ? "Defectos detectados"
                 : inspection.preliminaryStatus() == NOT_EVALUABLE ? "Inspección no evaluable" : "Gravedad desconocida";
         var safeSubjectBox = inspection.boxId().replaceAll("[\\p{Cntrl}]", " ");
-        helper.setSubject("[VisionGuard] " + title + " — " + safeSubjectBox);
+        helper.setSubject("[VisionGuard] " + title + " — " + inspection.productType().label() + " — " + safeSubjectBox);
         var url = settings.frontendBaseUrl().replaceAll("/+$", "") + "/inspecciones/" + inspection.inspectionId();
         var date = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss XXX '['VV']'")
                 .format(inspection.analyzedAt().atZone(reportSettings.zone()));
@@ -81,6 +81,12 @@ public class NotificationMailService {
             case DEFORMATION -> "Deformación";
             case OPEN_PACKAGING -> "Embalaje abierto";
             case LABEL_ISSUE -> "Problema de etiqueta";
+            case INSULATION_DAMAGE -> "Aislamiento dañado";
+            case EXPOSED_WIRES -> "Conductores expuestos";
+            case CONNECTOR_DAMAGE -> "Conector dañado";
+            case STRAIN_RELIEF_DAMAGE -> "Unión cable-conector dañada";
+            case VISIBLE_CORROSION -> "Corrosión visible";
+            case CABLE_CUT -> "Cable cortado";
         }).collect(Collectors.joining(", "));
         if (types.isEmpty()) types = "Ninguno registrado";
         var notice = inspection.preliminaryStatus() == NOT_EVALUABLE
@@ -105,7 +111,7 @@ public class NotificationMailService {
         var responseHtml = duration == null ? "" : "<div style=\"padding:16px;border:1px solid #2563EB;margin:20px 0\">"
                 + "<p><strong>Tiempo máximo de respuesta: " + escape(duration) + ".</strong></p><p>" + escape(responseNotice) + "</p></div>";
         var plain = "VisionGuard\n" + title + "\n\n" + notice + "\n\n"
-                + "Caja: " + inspection.boxId() + "\nFecha y hora: " + date + "\nEstado preliminar: " + status
+                + "Producto: " + inspection.productType().label() + "\nIdentificador: " + inspection.boxId() + "\nFecha y hora: " + date + "\nEstado preliminar: " + status
                 + "\nGravedad general: " + severity + "\nTotal de defectos: " + inspection.defects().size()
                 + "\nTipos de defectos: " + types + "\n\nDescripción general:\n" + inspection.description()
                 + responsePlain + "\n\nVer inspección: " + url + "\nReporte PDF adjunto.\n\nEvaluación preliminar asistida por IA"
@@ -129,7 +135,7 @@ public class NotificationMailService {
                 Evaluación preliminar asistida por IA<br>Notificación automática. Esta evaluación no constituye una decisión definitiva.
                 </td></tr></table></td></tr></table></body></html>
                 """.formatted(accent, escape(title), escape(notice),
-                row("Caja", inspection.boxId()) + row("Fecha y hora", date) + row("Estado preliminar", status)
+                row("Producto", inspection.productType().label()) + row("Identificador", inspection.boxId()) + row("Fecha y hora", date) + row("Estado preliminar", status)
                         + row("Gravedad general", severity) + row("Total de defectos", Integer.toString(inspection.defects().size()))
                         + row("Tipos de defectos", types), escape(inspection.description()), responseHtml, escape(url));
         helper.setText(plain, html);

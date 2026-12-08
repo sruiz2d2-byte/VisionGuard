@@ -1,5 +1,7 @@
 package com.visionguard.backend.controller;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.InspectionResponse;
 import com.visionguard.backend.service.InspectionService;
 import org.springframework.http.MediaType;
@@ -22,7 +24,10 @@ public class InspectionController {
     @PostMapping(value = "/analyze", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public InspectionResponse analyze(@RequestParam("boxId") String boxId,
-                                      @RequestPart("image") MultipartFile image) {
-        return inspections.analyze(boxId, image);
+                                      @RequestPart("image") MultipartFile image,
+                                      @RequestParam(defaultValue = "BOX") String productType) {
+        var product = ProductType.parse(productType);
+        return product == ProductType.BOX ? inspections.analyze(boxId, image)
+                : inspections.analyze(boxId, image, product);
     }
 }

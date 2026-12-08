@@ -47,6 +47,39 @@ beforeEach(() => {
   vi.spyOn(knowledgeApi, 'remove').mockResolvedValue(undefined)
 })
 describe('gestión de manuales de calidad', () => {
+  it('carga manuales USB con clasificación explícita y permite corregir la clasificación sin reindexar', async () => {
+    const user = userEvent.setup()
+    const classify = vi
+      .spyOn(knowledgeApi, 'classify')
+      .mockResolvedValue({ ...qualityDocument, productType: 'USB_CABLE' })
+    mount()
+    await user.selectOptions(
+      await screen.findByLabelText('Producto del manual'),
+      'USB_CABLE',
+    )
+    await select()
+    await user.click(screen.getByRole('button', { name: 'Cargar e indexar' }))
+    await waitFor(() =>
+      expect(knowledgeApi.upload).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.any(AbortSignal),
+        'USB_CABLE',
+      ),
+    )
+    await screen.findByText('Documento procesado y disponible para consulta.')
+    await user.selectOptions(
+      screen.getByLabelText(`Clasificación de ${qualityDocument.originalName}`),
+      'USB_CABLE',
+    )
+    await waitFor(() =>
+      expect(classify).toHaveBeenCalledWith(
+        qualityDocument.id,
+        'USB_CABLE',
+        expect.any(AbortSignal),
+      ),
+    )
+    expect(knowledgeApi.retry).not.toHaveBeenCalled()
+  })
   it('muestra la sección en la navegación existente', async () => {
     render(
       <MemoryRouter initialEntries={['/documentos']}>
@@ -90,6 +123,7 @@ describe('gestión de manuales de calidad', () => {
     expect(knowledgeApi.upload).toHaveBeenCalledWith(
       expect.any(File),
       expect.any(AbortSignal),
+      'BOX',
     )
   })
   it.each([

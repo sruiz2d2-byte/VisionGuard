@@ -287,4 +287,40 @@ class InspectionPersistenceServiceTest {
             return mock(com.visionguard.backend.notification.NotificationOutbox.class);
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(value = DefectDto.Type.class, names = {"INSULATION_DAMAGE","EXPOSED_WIRES","CONNECTOR_DAMAGE","STRAIN_RELIEF_DAMAGE","VISIBLE_CORROSION","CABLE_CUT"})
+    void usbAnalysisPersistsWithItsProductAndOriginalIdentifier(DefectDto.Type type) throws Exception {
+        var analysis = new AnalysisResult(AnalysisResult.PreliminaryStatus.DEFECTS_DETECTED,
+                List.of(new DefectDto(type, AnalysisResult.Severity.HIGH, "Conector", "Daño visible")),
+                AnalysisResult.Severity.HIGH, "Daño físico visible", List.of("Separar para revisión humana"));
+        when(openRouter.analyze(any(), eq(com.visionguard.backend.product.ProductType.USB_CABLE)))
+                .thenReturn(new OpenRouterAnalysis(analysis, "mock/vision"));
+        var response = inspections.analyze("USB-001", TestImages.image("png"), com.visionguard.backend.product.ProductType.USB_CABLE);
+        var saved = inspectionRepository.findDetailById(response.inspectionId()).orElseThrow();
+        assertThat(saved.getProductType()).isEqualTo(com.visionguard.backend.product.ProductType.USB_CABLE);
+        assertThat(response.productType()).isEqualTo(saved.getProductType());
+        assertThat(response.productId()).isEqualTo("USB-001");
+        assertThat(saved.getBoxId()).isEqualTo("USB-001");
+        assertThat(saved.getDefects()).singleElement().extracting(d -> d.getType()).isEqualTo(type);
+        verify(storage, times(1)).upload(any());
+    }
+    @Test void historicalInsertDefaultsToBoxWithoutChangingIdentityOrEvidence() {
+        var id = UUID.randomUUID();
+        jdbc.update("insert into public.inspections(id,box_id,analyzed_at,preliminary_status,estimated_severity,description,recommendations,image_path) values(?,?,?,?,?,?,? FORMAT JSON,?)",
+                id,"HISTORICAL",ANALYZED_AT,"NO_VISIBLE_DEFECTS","NONE","Original","[]",IMAGE_PATH);
+        var saved = inspectionRepository.findById(id).orElseThrow();
+        assertThat(saved.getProductType()).isEqualTo(com.visionguard.backend.product.ProductType.BOX);
+        assertThat(saved.getId()).isEqualTo(id);
+        assertThat(saved.getImagePath()).isEqualTo(IMAGE_PATH);
+    }
+    @Test void incompatibleUsbAnalysisFailsBeforeStorageOrDatabase() throws Exception {
+        when(openRouter.analyze(any(), eq(com.visionguard.backend.product.ProductType.USB_CABLE)))
+                .thenReturn(new OpenRouterAnalysis(damaged(),"mock/vision"));
+        assertThatThrownBy(() -> inspections.analyze("USB-1", TestImages.image("png"), com.visionguard.backend.product.ProductType.USB_CABLE))
+                .isInstanceOf(InspectionException.class);
+        assertThat(inspectionRepository.count()).isZero();
+        verifyNoInteractions(storage);
+    }
+
 }

@@ -1,3 +1,4 @@
+import { productLabels } from '../utils/products'
 import { Eye } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { InspectionSummary } from '../types/inspection'
@@ -22,7 +23,7 @@ export function InspectionTable({
       <table>
         <thead>
           <tr>
-            <th scope="col">Caja</th>
+            <th scope="col">Producto / identificador</th>
             <th scope="col">Fecha y hora local</th>
             <th scope="col">Estado preliminar</th>
             <th scope="col">Gravedad</th>
@@ -51,6 +52,9 @@ export function InspectionTable({
                     >
                       {item.boxId}
                     </Link>
+                    <span className="table-id">
+                      {productLabels[item.productType ?? 'BOX']}
+                    </span>
                     <span className="table-id" title={item.inspectionId}>
                       {item.inspectionId.slice(0, 8)}
                     </span>

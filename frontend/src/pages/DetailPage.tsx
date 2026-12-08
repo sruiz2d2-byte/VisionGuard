@@ -17,7 +17,7 @@ export function DetailPage() {
       <PageHeading
         eyebrow="TRAZABILIDAD / DETALLE"
         title="Detalle de inspección"
-        description="Fotografía original y evaluación visual completa de la caja."
+        description="Fotografía original y evaluación visual completa del producto."
         action={
           <Link className="button secondary" to="/historial">
             Volver al historial

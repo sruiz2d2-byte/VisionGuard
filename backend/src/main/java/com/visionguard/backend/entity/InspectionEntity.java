@@ -1,5 +1,7 @@
 package com.visionguard.backend.entity;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.AnalysisResult.PreliminaryStatus;
 import com.visionguard.backend.dto.AnalysisResult.Severity;
 import jakarta.persistence.CascadeType;
@@ -33,6 +35,10 @@ public class InspectionEntity {
     // No es una clave única: una caja puede inspeccionarse varias veces.
     @Column(name = "box_id", nullable = false, length = 255)
     private String boxId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "product_type", nullable = false, updatable = false, length = 16)
+    private ProductType productType = ProductType.BOX;
 
     @JdbcTypeCode(SqlTypes.TIMESTAMP_UTC)
     @Column(name = "analyzed_at", nullable = false, columnDefinition = "timestamp with time zone")
@@ -79,8 +85,19 @@ public class InspectionEntity {
         this.imagePath = imagePath;
     }
 
+    public InspectionEntity(String boxId, Instant analyzedAt, PreliminaryStatus preliminaryStatus,
+                            Severity estimatedSeverity, String description, List<String> recommendations,
+                            String aiModel, String imagePath, ProductType productType) {
+        this(boxId, analyzedAt, preliminaryStatus, estimatedSeverity, description, recommendations, aiModel, imagePath);
+        this.productType = java.util.Objects.requireNonNull(productType);
+    }
+    public ProductType getProductType() { return productType; }
+
     /** Mantiene sincronizados ambos lados de la relación antes de guardar por cascada. */
     public void addDefect(DefectEntity defect) {
+        if (!productType.defects().contains(defect.getType())) {
+            throw new IllegalArgumentException("Defecto incompatible con el producto.");
+        }
         if (defect.getInspection() != null && defect.getInspection() != this) {
             throw new IllegalArgumentException("El defecto ya pertenece a otra inspección.");
         }

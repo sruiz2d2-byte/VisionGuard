@@ -1,5 +1,7 @@
 package com.visionguard.backend.assistant;
 
+import com.visionguard.backend.product.ProductType;
+
 import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -19,12 +21,15 @@ public class AssistantAnswerService {
             Map.entry("MEDIUM", "Media"), Map.entry("HIGH", "Alta"), Map.entry("UNKNOWN", "No determinada"),
             Map.entry("DENT", "Abolladura"), Map.entry("TEAR", "Rotura"), Map.entry("DEFORMATION", "Deformación"),
             Map.entry("OPEN_PACKAGING", "Embalaje abierto"), Map.entry("LABEL_ISSUE", "Problema de etiqueta"),
+            Map.entry("INSULATION_DAMAGE", "Aislamiento dañado"), Map.entry("EXPOSED_WIRES", "Conductores expuestos"),
+            Map.entry("CONNECTOR_DAMAGE", "Conector dañado"), Map.entry("STRAIN_RELIEF_DAMAGE", "Unión cable-conector dañada"),
+            Map.entry("VISIBLE_CORROSION", "Corrosión visible"), Map.entry("CABLE_CUT", "Cable cortado"),
             Map.entry("WAITING_NOTIFICATION", "Esperando notificación"), Map.entry("PENDING", "Pendiente de decisión"),
             Map.entry("ACCEPTED", "Aceptada"), Map.entry("REJECTED", "Rechazada manualmente"),
             Map.entry("AUTO_REJECTED", "Rechazada automáticamente"), Map.entry("NOT_REQUIRED", "No requiere decisión"),
             Map.entry("NOT_REGISTERED", "Sin ciclo registrado"));
     private static final Map<String, String> METRICS = Map.ofEntries(
-            Map.entry("totalInspections", "Inspecciones"), Map.entry("distinctBoxes", "Identificadores de caja distintos"),
+            Map.entry("totalInspections", "Inspecciones"), Map.entry("distinctBoxes", "Identificadores de producto distintos"),
             Map.entry("defectiveInspections", "Inspecciones con defectos"), Map.entry("evaluableInspections", "Inspecciones evaluables"),
             Map.entry("notEvaluable", "No evaluables"), Map.entry("highSeverity", "Gravedad alta"),
             Map.entry("pendingDecisions", "Decisiones pendientes"), Map.entry("autoRejected", "Rechazos automáticos"),
@@ -53,12 +58,14 @@ public class AssistantAnswerService {
                 case DEFORMATION -> "deformaciones";
                 case OPEN_PACKAGING -> "embalaje abierto";
                 case LABEL_ISSUE -> "problemas de etiqueta";
+                default -> LABELS.get(p.filters().defectType().name());
             };
             answer="En el periodo consultado se registraron "+number(m.get("totalInspections"))+" inspecciones"+defect
-                    +", correspondientes a "+number(m.get("distinctBoxes"))+" identificadores de caja distintos y "
+                    +", correspondientes a "+number(m.get("distinctBoxes"))+" identificadores de producto distintos y "
                     +number(m.get("totalDefects"))+" hallazgos individuales"
                     +(p.filters().defectType()!=null || p.filters().defectSeverity()!=null?" que coinciden con los filtros de defecto":"")+".";
         }
+        answer = answer + " Alcance: " + (p.filters().productType() == null ? "ambos productos." : p.filters().productType().label() + ".");
         return new Response(answer,result.intent(),result.visualization(),result.metrics(),result.relatedInspections(),result.appliedFilters(),
                 result.period(),result.context(),result.warnings(),result.comparison(),result.generatedAt());
     }
@@ -76,9 +83,9 @@ public class AssistantAnswerService {
                 if (p.filters().defectType() != null || p.filters().defectSeverity() != null)
                     answer.append(" que coinciden con los filtros de defecto");
                 answer.append(" en ").append(number(m.get("totalInspections"))).append(" inspecciones de ")
-                        .append(number(m.get("distinctBoxes"))).append(" identificadores de caja distintos. ");
+                        .append(number(m.get("distinctBoxes"))).append(" identificadores de producto distintos. ");
             } else answer.append("Se registraron ").append(number(m.get("totalInspections"))).append(" inspecciones de ")
-                    .append(number(m.get("distinctBoxes"))).append(" identificadores de caja distintos. ");
+                    .append(number(m.get("distinctBoxes"))).append(" identificadores de producto distintos. ");
             if (p.intent() == Intent.DEFECT_TYPE_BREAKDOWN || p.intent() == Intent.DEFECT_SEARCH) {
                 answer.append("Se contabilizaron ").append(number(m.get("totalDefects"))).append(" defectos individuales en estas inspecciones");
                 if (p.filters().defectType() != null || p.filters().defectSeverity() != null)
@@ -94,7 +101,7 @@ public class AssistantAnswerService {
                 else answer.append("No hay inspecciones evaluables para calcular el porcentaje. ");
             }
             if (!s.related().isEmpty()) answer.append("Se muestran ").append(s.related().size()).append(" registros, ordenados del más reciente al más antiguo. ");
-            if (s.defects().stream().anyMatch(point -> point.value() > 0)) {
+            if (p.intent() != Intent.PRODUCT_COMPARISON && s.defects().stream().anyMatch(point -> point.value() > 0)) {
                 long max = s.defects().stream().mapToLong(Point::value).max().orElse(0);
                 var leaders = s.defects().stream().filter(point -> point.value() == max).toList();
                 answer.append("Defecto(s) predominante(s): ").append(describe(leaders)).append(" hallazgos individuales. ");
@@ -112,8 +119,17 @@ public class AssistantAnswerService {
             else {
                 answer.append("\n\nInterpretación: los tipos más frecuentes merecen revisión; estos datos no prueban una causa.\nRecomendaciones orientativas: ");
                 s.defects().stream().sorted(Comparator.comparingLong(Point::value).reversed()).limit(3)
-                        .forEach(point -> answer.append(LABELS.get(point.key())).append(": ").append(ADVICE.get(point.key())).append(" "));
+                        .forEach(point -> answer.append(LABELS.get(point.key())).append(": ").append(ADVICE.getOrDefault(point.key(), "Revisar visualmente el cable y sus conectores; separar para evaluación humana. Una foto no verifica funcionamiento eléctrico.")).append(" "));
                 answer.append("No constituyen políticas oficiales, normas ni certificaciones.");
+            }
+        }
+        if (p.intent() == Intent.PRODUCT_COMPARISON) {
+            answer.append("\nComparación por producto en el mismo periodo: ");
+            for (var product : ProductType.values()) {
+                answer.append(product.label()).append(": ").append(number(m.get("product_" + product.name())))
+                        .append(" inspecciones, ").append(number(m.get("defective_" + product.name()))).append(" con defectos; ");
+                var percentage = m.get("percentage_" + product.name());
+                answer.append(percentage == null ? "porcentaje no disponible sin evaluables" : number(percentage) + " % de evaluables").append(". ");
             }
         }
         Visualization chart = chart(p, s, warnings);
@@ -122,6 +138,8 @@ public class AssistantAnswerService {
                 "defectivePercentage", "notEvaluable", "highSeverity", "pendingDecisions", "autoRejected", "expiredDecisions")) {
             if (m.containsKey(key)) metrics.add(new Metric(key, METRICS.get(key), m.get(key), key.endsWith("Percentage") ? "%" : "count"));
         }
+        answer.append("\nAlcance: ").append(p.filters().productType() == null
+                ? "ambos productos (cajas de cartón y cables USB)." : p.filters().productType().label() + ".");
         return new Response(answer.toString().strip(), p.intent(), chart, metrics, s.related(), p.filters(), data.period(),
                 new Context(1, p), List.copyOf(warnings), comparison, clock.instant());
     }
@@ -176,6 +194,11 @@ public class AssistantAnswerService {
         String title;
         String type = "bar";
         switch (p.intent()) {
+            case PRODUCT_COMPARISON -> {
+                points = java.util.Arrays.stream(ProductType.values())
+                        .map(product -> new Point(product.name(), product.label(), s.metrics().get("product_" + product.name()).longValueExact())).toList();
+                return new Visualization("bar", "Inspecciones por producto", points);
+            }
             case DEFECT_TYPE_BREAKDOWN, QUALITY_OVERVIEW -> { points = s.defects(); title = "Defectos individuales por tipo"; }
             case INSPECTION_STATUS_BREAKDOWN -> { points = s.statuses(); title = "Inspecciones por estado preliminar"; type = "donut"; }
             case SEVERITY_BREAKDOWN -> { points = s.severities(); title = "Inspecciones por gravedad"; type = "donut"; }

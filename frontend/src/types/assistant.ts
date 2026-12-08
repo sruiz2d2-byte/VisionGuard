@@ -1,4 +1,9 @@
-import type { DefectType, PreliminaryStatus, Severity } from './inspection'
+import type {
+  DefectType,
+  PreliminaryStatus,
+  Severity,
+  ProductType,
+} from './inspection'
 import type { DecisionStatus } from './decision'
 
 export type AssistantIntent =
@@ -14,6 +19,7 @@ export type AssistantIntent =
   | 'DECISION_BREAKDOWN'
   | 'DECISION_SEARCH'
   | 'PERIOD_COMPARISON'
+  | 'PRODUCT_COMPARISON'
   | 'QUALITY_OVERVIEW'
   | 'CLARIFICATION'
   | 'OUT_OF_SCOPE'
@@ -22,6 +28,7 @@ export type AssistantIntent =
 export type AssistantDecision =
   DecisionStatus | 'NOT_REQUIRED' | 'NOT_REGISTERED'
 export interface AssistantFilters {
+  productType?: ProductType | null
   boxId: string | null
   inspectionId: string | null
   status: PreliminaryStatus | null
@@ -81,6 +88,7 @@ export interface AssistantResponse {
   relatedInspections: {
     inspectionId: string
     boxId: string
+    productType?: ProductType
     analyzedAt: string
     preliminaryStatus: PreliminaryStatus
     estimatedSeverity: Severity

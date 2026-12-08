@@ -1,5 +1,7 @@
 package com.visionguard.backend.report;
 
+import com.visionguard.backend.product.ProductType;
+
 import com.visionguard.backend.dto.InspectionDetail;
 import com.visionguard.backend.dto.InspectionImage;
 import com.visionguard.backend.service.InspectionException;
@@ -24,6 +26,10 @@ public class InspectionPdfRenderer {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss", Locale.forLanguageTag("es-MX"));
 
     public byte[] render(InspectionDetail inspection, InspectionImage image, Instant generatedAt, ZoneId zone) throws IOException {
+        return render(inspection, image, generatedAt, zone, null);
+    }
+    public byte[] render(InspectionDetail inspection, InspectionImage image, Instant generatedAt, ZoneId zone,
+                         com.visionguard.backend.decision.DecisionLookup decision) throws IOException {
         if (image == null && inspection.imagePath() != null && !inspection.imagePath().isBlank()) {
             throw new InspectionException(HttpStatus.BAD_GATEWAY, "REPORT_IMAGE_UNAVAILABLE", "No se pudo incorporar la fotografía guardada al reporte.");
         }
@@ -35,7 +41,10 @@ public class InspectionPdfRenderer {
             document.getDocumentCatalog().setLanguage("es-MX");
             try (var pdf = new PdfReportDocument(document)) {
                 pdf.title("Informe de inspección visual");
-                pdf.paragraph("Identificador de caja: " + inspection.boxId(), PdfReportDocument.NAVY, true);
+                pdf.paragraph((inspection.productType() == ProductType.BOX
+                        ? "Identificador de caja: " : "Identificador de producto: ") + inspection.boxId() + " · " + inspection.productType().label(), PdfReportDocument.NAVY, true);
+                if (inspection.productType() == ProductType.USB_CABLE)
+                    pdf.paragraph("Evaluación exclusivamente visual: no verifica carga, datos, continuidad ni cumplimiento eléctrico.");
                 pdf.paragraph("UUID de inspección: " + inspection.inspectionId());
                 pdf.paragraph("Fecha de inspección: " + DATE.format(inspection.analyzedAt().atZone(zone)));
                 pdf.paragraph("Fecha de generación: " + DATE.format(generatedAt.atZone(zone)));
@@ -49,6 +58,11 @@ public class InspectionPdfRenderer {
                 pdf.paragraph("Estado preliminar: " + ReportLabels.status(inspection.preliminaryStatus()), statusColor, true);
                 pdf.paragraph("Gravedad general: " + ReportLabels.severity(inspection.estimatedSeverity()), ReportLabels.severityColor(inspection.estimatedSeverity()), true);
                 pdf.paragraph("Cantidad total de defectos: " + inspection.defects().size());
+                if (decision != null) {
+                    String state = decision.decision() == null ? decision.availability().name() : decision.decision().status().name();
+                    pdf.paragraph("Decisión de calidad: " + state);
+                    pdf.paragraph("Estado de decisión consultado: " + DATE.format(decision.serverNow().atZone(zone)));
+                }
                 pdf.section("Evidencia fotográfica", image == null ? 45 : 240);
                 if (image == null) {
                     pdf.paragraph("Fotografía no disponible: esta inspección no tiene una imagen asociada.");

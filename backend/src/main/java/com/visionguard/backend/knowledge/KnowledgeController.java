@@ -15,7 +15,13 @@ public class KnowledgeController {
         return response(new Capabilities(settings.enabled(),settings.maxDocumentSize().toBytes(),settings.maxDocumentPages()));
     }
     @PostMapping(value="/documents",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Document> upload(@RequestParam("file") MultipartFile file) { return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(service.upload(file)); }
+    public ResponseEntity<Document> upload(@RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue="BOX") DocumentProduct productType) {
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(productType == DocumentProduct.BOX ? service.upload(file) : service.upload(file,productType));
+    }
+    @PatchMapping("/documents/{id}/classification") public ResponseEntity<Document> classify(@PathVariable UUID id, @RequestBody Classification classification) {
+        return response(service.classify(id, classification));
+    }
     @GetMapping("/documents") public ResponseEntity<DocumentPage> list(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return response(service.list(page,size)); }
     @GetMapping("/documents/{id}") public ResponseEntity<Document> detail(@PathVariable UUID id) { return response(service.detail(id)); }
     @PostMapping("/documents/{id}/retry") public ResponseEntity<Document> retry(@PathVariable UUID id) { return response(service.retry(id)); }

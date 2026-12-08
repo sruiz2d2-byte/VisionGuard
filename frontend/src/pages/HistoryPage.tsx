@@ -15,6 +15,7 @@ import { PageHeading } from '../components/PageHeading'
 import { useApiQuery } from '../hooks/useApiQuery'
 import { inspectionsApi } from '../services/api'
 import type {
+  ProductType,
   DateFilters,
   PreliminaryStatus,
   Severity,
@@ -27,9 +28,12 @@ import {
 } from '../utils/format'
 import { severityLabels, statusLabels } from '../utils/labels'
 
+import { ProductSelect } from '../components/ProductSelect'
+
 function filtersFromSearch(params: URLSearchParams) {
   return {
     boxId: params.get('boxId') ?? '',
+    productType: (params.get('productType') ?? '') as ProductType | '',
     preliminaryStatus: (params.get('preliminaryStatus') ?? '') as
       PreliminaryStatus | '',
     estimatedSeverity: (params.get('estimatedSeverity') ?? '') as Severity | '',
@@ -95,7 +99,7 @@ export function HistoryPage({
         description={
           reports
             ? 'Busca inspecciones guardadas y descarga sus informes PDF individuales. No se vuelve a analizar la fotografía.'
-            : 'Consulta los resultados y sigue cada inspección de tus cajas.'
+            : 'Consulta los resultados y sigue cada inspección de tus productos.'
         }
         action={
           <Link className="button primary" to="/nueva-inspeccion">
@@ -123,8 +127,13 @@ export function HistoryPage({
           <h2>Filtrar inspecciones</h2>
         </div>
         <div className="history-filter-grid">
+          <ProductSelect
+            all
+            value={draft.productType}
+            onChange={(productType) => setDraft({ ...draft, productType })}
+          />
           <label className="field search-field">
-            <span>Identificador de caja</span>
+            <span>Identificador de producto</span>
             <div className="input-icon">
               <Search size={17} />
               <input
@@ -176,7 +185,9 @@ export function HistoryPage({
           <DateFields value={draft} onChange={updateDates} />
         </div>
         <div className="filter-actions">
-          <p>Coincidencia exacta de caja · Fechas en {localTimezone}</p>
+          <p>
+            Coincidencia exacta de identificador · Fechas en {localTimezone}
+          </p>
           <div>
             <button className="button ghost" type="button" onClick={clear}>
               <RotateCcw size={16} />
@@ -202,7 +213,7 @@ export function HistoryPage({
               {data
                 ? `${formatNumber(data.totalElements)} resultados`
                 : 'Resultados del historial'}{' '}
-              · Una caja puede tener varias inspecciones
+              · Un producto puede tener varias inspecciones
             </p>
           </div>
         </div>

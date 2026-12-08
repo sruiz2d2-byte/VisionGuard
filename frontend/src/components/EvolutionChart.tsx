@@ -13,7 +13,11 @@ import {
 } from 'recharts'
 import { useApiQuery } from '../hooks/useApiQuery'
 import { inspectionsApi } from '../services/api'
-import type { DateFilters, InspectionStats } from '../types/inspection'
+import type {
+  DateFilters,
+  InspectionStats,
+  ProductType,
+} from '../types/inspection'
 import { formatNumber } from '../utils/format'
 import {
   aggregateEvolution,
@@ -29,7 +33,7 @@ import { DateFields } from './DateFields'
 import { EmptyState, ErrorState, Loading } from './Feedback'
 
 interface Props {
-  generalParams: { from?: string; to?: string }
+  generalParams: { from?: string; to?: string; productType?: ProductType | '' }
   generalStats: {
     data: InspectionStats | null
     loading: boolean
@@ -46,8 +50,11 @@ export function EvolutionChart({ generalParams, generalStats }: Props) {
   const controlled = Boolean(generalParams.from || generalParams.to)
   const load = useCallback(
     (signal: AbortSignal) =>
-      inspectionsApi.stats(utcRangeParams(range), signal),
-    [range],
+      inspectionsApi.stats(
+        { ...utcRangeParams(range), productType: generalParams.productType },
+        signal,
+      ),
+    [range, generalParams.productType],
   )
   const query = useApiQuery(controlled ? null : load)
   const source = controlled ? generalStats : query

@@ -1,5 +1,7 @@
+export type DocumentProduct = 'BOX' | 'USB_CABLE' | 'GENERAL'
 export type DocumentStatus = 'PROCESSING' | 'READY' | 'FAILED' | 'DELETING'
 export interface QualityDocument {
+  productType?: DocumentProduct | null
   id: string
   originalName: string
   mimeType: 'application/pdf'

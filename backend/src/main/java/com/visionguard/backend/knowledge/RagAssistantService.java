@@ -27,8 +27,15 @@ public class RagAssistantService {
                 var safe=new Plan(Intent.INSPECTION_SEARCH,plan.filters(),plan.dates(),plan.limit(),Presentation.SUMMARY);
                 inspections=answers.explainHybrid(safe,data.execute(safe));
             }
-            var evidence=retrieval.retrieve(query,documents);
+            var scope=retrieval.retrieveScoped(query,documents,plan.filters().productType());
+            var evidence=scope.evidence();
             var result=grounded.answer(query,evidence);
+            if (!scope.hasCompatibleManual() && plan.filters().productType() != null)
+                result = new KnowledgeContracts.GroundedAnswer(GroundedAnswerService.NO_EVIDENCE + " No hay un manual cargado y compatible de "
+                        + plan.filters().productType().label() + " disponible en el índice para esta consulta.",
+                        List.of(), result.warnings());
+            if (plan.filters().productType() == null)
+                result = new KnowledgeContracts.GroundedAnswer("Alcance documental: documentación GENERAL aplicable a ambos productos. " + result.answer(), result.sources(), result.warnings());
             var warnings=new ArrayList<>(result.warnings());
             if (inspections!=null) {
                 warnings.addAll(inspections.warnings());

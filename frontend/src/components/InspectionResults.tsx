@@ -1,3 +1,4 @@
+import { productLabels } from '../utils/products'
 import { Box, Clock3, Cpu, MapPin, ScanLine, ShieldCheck } from 'lucide-react'
 import type { InspectionDetail, InspectionResponse } from '../types/inspection'
 import { formatDate, localTimezone } from '../utils/format'
@@ -33,7 +34,9 @@ export function InspectionResults({
             <Box size={23} />
           </div>
           <div>
-            <p className="eyebrow">Identificador de caja</p>
+            <p className="eyebrow">
+              {productLabels[inspection.productType ?? 'BOX']} · Identificador
+            </p>
             <h2>{inspection.boxId}</h2>
           </div>
         </div>
@@ -127,7 +130,7 @@ export function InspectionResults({
             compact
             title={
               inspection.preliminaryStatus === 'NOT_EVALUABLE'
-                ? 'No se pudo evaluar la caja'
+                ? 'No se pudo evaluar el producto'
                 : 'No se registraron defectos'
             }
           >

@@ -83,7 +83,7 @@ class NotificationMailServiceTest {
         var detail = new InspectionDetail(id, "CAJA-1", Instant.now(), status, List.of(), severity, "Sin detalles adicionales", List.of(), null, null);
         var message = mail.prepare(detail, new InspectionReport(new byte[]{1}, "safe.pdf"), claim);
         message.saveChanges();
-        assertThat(message.getSubject()).isEqualTo("[VisionGuard] " + subject + " — CAJA-1");
+        assertThat(message.getSubject()).isEqualTo("[VisionGuard] " + subject + " — Caja de cartón — CAJA-1");
         var html = flatten(message).stream().filter(part -> mime(part, "text/html")).findFirst().orElseThrow().getContent().toString();
         assertThat(html).contains("Desconocida", "La gravedad general es desconocida", "#B45309", "Ninguno registrado");
     }

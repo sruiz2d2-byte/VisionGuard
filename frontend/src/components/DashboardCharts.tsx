@@ -16,9 +16,9 @@ import { defectLabels, severityColors, severityLabels } from '../utils/labels'
 import { EmptyState } from './Feedback'
 
 export function DashboardCharts({ stats }: { stats: InspectionStats }) {
-  const byType = Object.entries(defectLabels).map(([key, name]) => ({
-    name,
-    value: stats.defectsByType[key as keyof typeof defectLabels] ?? 0,
+  const byType = Object.entries(stats.defectsByType).map(([key, count]) => ({
+    name: defectLabels[key as keyof typeof defectLabels],
+    value: count ?? 0,
   }))
   const bySeverity = (Object.keys(severityLabels) as Severity[]).map((key) => ({
     name: severityLabels[key],
@@ -39,7 +39,11 @@ export function DashboardCharts({ stats }: { stats: InspectionStats }) {
             <EmptyState title="Sin defectos registrados" />
           ) : (
             <>
-              <div className="chart-area type-chart" aria-hidden="true">
+              <div
+                className="chart-area type-chart"
+                style={{ height: Math.max(230, byType.length * 32) }}
+                aria-hidden="true"
+              >
                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <BarChart
                     data={byType}
@@ -61,7 +65,7 @@ export function DashboardCharts({ stats }: { stats: InspectionStats }) {
                     <YAxis
                       type="category"
                       dataKey="name"
-                      width={135}
+                      width={180}
                       tickLine={false}
                       axisLine={false}
                       tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}

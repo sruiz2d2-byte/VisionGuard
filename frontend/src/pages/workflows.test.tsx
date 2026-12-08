@@ -59,6 +59,41 @@ function mockImageDecoder(width = 1000, height = 1000, broken = false) {
 }
 
 describe('dashboard', () => {
+  it('filtra indicadores, evolución y recientes por USB y permite volver a ambos productos', async () => {
+    const user = userEvent.setup()
+    const statsCall = vi.spyOn(inspectionsApi, 'stats').mockResolvedValue(stats)
+    const listCall = vi.spyOn(inspectionsApi, 'list').mockResolvedValue(page)
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('30 %')
+    statsCall.mockClear()
+    listCall.mockClear()
+    await user.selectOptions(screen.getByLabelText('Producto'), 'USB_CABLE')
+    await waitFor(() => expect(statsCall).toHaveBeenCalledTimes(2))
+    expect(
+      statsCall.mock.calls.every(
+        ([filters]) => filters?.productType === 'USB_CABLE',
+      ),
+    ).toBe(true)
+    expect(listCall).toHaveBeenLastCalledWith(
+      expect.objectContaining({ productType: 'USB_CABLE' }),
+      expect.any(AbortSignal),
+    )
+    expect(screen.getByRole('link', { name: 'Ver historial' })).toHaveAttribute(
+      'href',
+      '/historial?productType=USB_CABLE',
+    )
+    await user.selectOptions(screen.getByLabelText('Producto'), '')
+    await waitFor(() =>
+      expect(listCall).toHaveBeenLastCalledWith(
+        expect.objectContaining({ productType: '' }),
+        expect.any(AbortSignal),
+      ),
+    )
+  })
   it('muestra indicadores reales y aplica el mismo período a estadísticas y recientes', async () => {
     const user = userEvent.setup()
     const statsCall = vi.spyOn(inspectionsApi, 'stats').mockResolvedValue(stats)
@@ -84,6 +119,7 @@ describe('dashboard', () => {
     // Una consulta general inicial, una de evolución y otra al aplicar el filtro general.
     await waitFor(() => expect(statsCall).toHaveBeenCalledTimes(3))
     const sent = {
+      productType: '',
       from: new Date(2026, 11, 1).toISOString(),
       to: new Date(2026, 11, 3, 23, 59, 59, 999).toISOString(),
     }
@@ -137,6 +173,33 @@ describe('dashboard', () => {
 })
 
 describe('historial con paginación del servidor', () => {
+  it('mantiene el filtro USB de la URL al paginar y muestra el tipo del registro', async () => {
+    const user = userEvent.setup()
+    const list = vi
+      .spyOn(inspectionsApi, 'list')
+      .mockResolvedValue({
+        ...page,
+        totalPages: 2,
+        last: false,
+        content: [
+          { ...page.content[0], productType: 'USB_CABLE', boxId: 'USB-1' },
+        ],
+      })
+    render(
+      <MemoryRouter initialEntries={['/historial?productType=USB_CABLE']}>
+        <HistoryPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('USB-1')
+    expect(screen.getByLabelText('Producto')).toHaveValue('USB_CABLE')
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ productType: 'USB_CABLE', page: 1 }),
+        expect.any(AbortSignal),
+      ),
+    )
+  })
   it('admite varias inspecciones por caja y envía filtros, página y limpieza al backend', async () => {
     const user = userEvent.setup()
     const list = vi
@@ -171,7 +234,7 @@ describe('historial con paginación del servidor', () => {
     )
     await screen.findByText('Página 2 de 3')
     await user.type(
-      screen.getByLabelText('Identificador de caja'),
+      screen.getByLabelText('Identificador de producto'),
       'CAJA-PRUEBA',
     )
     await user.selectOptions(
@@ -203,7 +266,7 @@ describe('historial con paginación del servidor', () => {
         expect.any(AbortSignal),
       ),
     )
-    expect(screen.getByLabelText('Identificador de caja')).toHaveValue('')
+    expect(screen.getByLabelText('Identificador de producto')).toHaveValue('')
   })
   it('muestra la carga, permite recuperarse de errores y explica la ausencia de resultados', async () => {
     const user = userEvent.setup()
@@ -234,6 +297,40 @@ describe('historial con paginación del servidor', () => {
 })
 
 describe('nueva inspección', () => {
+  it('selecciona USB, muestra categorías y límites visuales y conserva el producto del resultado', async () => {
+    mockImageDecoder()
+    const user = userEvent.setup()
+    const usb = {
+      ...inspection,
+      boxId: 'USB-1',
+      productType: 'USB_CABLE' as const,
+      defects: [
+        {
+          type: 'INSULATION_DAMAGE' as const,
+          estimatedSeverity: 'HIGH' as const,
+          approximateLocation: 'Cable',
+          description: 'Aislamiento roto',
+        },
+      ],
+    }
+    const analyze = vi.spyOn(inspectionsApi, 'analyze').mockResolvedValue(usb)
+    renderNew()
+    expect(screen.getByLabelText('Producto')).toHaveValue('BOX')
+    await user.selectOptions(screen.getByLabelText('Producto'), 'USB_CABLE')
+    expect(screen.getByText(/Conductores expuestos/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/no verifica carga, transmisión de datos/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Abolladuras, roturas/)).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Identificador de producto/), 'USB-1')
+    const photo = new File(['photo'], 'usb.png', { type: 'image/png' })
+    await user.upload(screen.getByLabelText('Seleccionar fotografía'), photo)
+    await user.click(screen.getByRole('button', { name: 'Analizar cable USB' }))
+    await screen.findByRole('heading', { name: 'Resultado de inspección' })
+    expect(analyze).toHaveBeenCalledExactlyOnceWith('USB-1', photo, 'USB_CABLE')
+    expect(screen.getByText('Cable USB · Identificador')).toBeInTheDocument()
+    expect(screen.getByText('Aislamiento roto')).toBeInTheDocument()
+  })
   beforeEach(() => {
     mockImageDecoder()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:prueba')
@@ -298,7 +395,7 @@ describe('nueva inspección', () => {
     ).toBeInTheDocument()
     await user.dblClick(screen.getByRole('button', { name: 'Analizar caja' }))
     expect(screen.getByRole('button', { name: 'Analizando…' })).toBeDisabled()
-    expect(analyze).toHaveBeenCalledExactlyOnceWith('CAJA-PRUEBA', image)
+    expect(analyze).toHaveBeenCalledExactlyOnceWith('CAJA-PRUEBA', image, 'BOX')
     await act(async () => response.resolve(inspection))
     expect(
       await screen.findByRole('heading', { name: 'Resultado de inspección' }),
@@ -386,7 +483,7 @@ describe('detalle y fotografía', () => {
     expect(screen.getByText(inspection.inspectionId)).toBeInTheDocument()
     expect(screen.getByText('Esquina superior derecha')).toBeInTheDocument()
     expect(
-      screen.getByAltText('Fotografía original de la caja CAJA-PRUEBA'),
+      screen.getByAltText('Fotografía original del producto CAJA-PRUEBA'),
     ).toHaveAttribute(
       'src',
       `/api/inspections/${inspection.inspectionId}/image`,
@@ -440,7 +537,7 @@ describe('reportes individuales y asistente pendiente', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
-  it('Reportes consulta inspecciones existentes y ofrece descargas individuales', async () => {
+  it('Reportes ofrece configuración consolidada y acceso a los informes individuales en Historial', () => {
     vi.spyOn(inspectionsApi, 'list').mockResolvedValue(page)
     render(
       <MemoryRouter>
@@ -448,14 +545,15 @@ describe('reportes individuales y asistente pendiente', () => {
       </MemoryRouter>,
     )
     expect(
-      screen.getByRole('heading', { name: 'Reportes de inspección' }),
+      screen.getByRole('heading', { name: 'Reportes de calidad' }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('button', {
-        name: /Descargar PDF de la caja CAJA-PRUEBA/,
-      }),
+      screen.getByRole('button', { name: 'Generar y descargar PDF' }),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Identificador de caja')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Ver informes individuales en Historial' }),
+    ).toHaveAttribute('href', '/historial')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByText('Próximamente')).not.toBeInTheDocument()
   })
 })
